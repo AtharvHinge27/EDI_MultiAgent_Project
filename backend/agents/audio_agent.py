@@ -13,7 +13,7 @@ class AudioAgent(BaseAgent):
         )
 
     async def process(self, payload: Dict[str, Any]) -> AgentOutput:
-        from backend.agents.ai_service import is_live_ai_available, run_gemini_audio_agent
+        from backend.agents.ai_service import is_live_ai_available, run_gemini_audio_agent, get_gemini_model_display_name
         is_live = is_live_ai_available()
 
         expected_item = payload.get("item_name", "Leather Jacket")
@@ -31,17 +31,23 @@ class AudioAgent(BaseAgent):
             )
 
         if gemini_result:
+            model_name = get_gemini_model_display_name()
+            mode_name = "LIVE API"
             extracted_facts = {
                 "item_name": gemini_result.get("item_name", expected_item),
                 "damage": gemini_result.get("damage", "Reported in voice statement"),
                 "audio_duration_sec": gemini_result.get("audio_duration_sec", 4.8),
                 "speaker_tone": gemini_result.get("speaker_tone", "Frustrated / Neutral"),
                 "voice_authenticity": gemini_result.get("voice_authenticity", "Organic Voice"),
-                "ai_model": "Gemini 3.6 Flash Multimodal Audio"
+                "model": model_name,
+                "mode": mode_name,
+                "ai_model": model_name
             }
-            confidence = gemini_result.get("confidence", 0.88)
-            summary = gemini_result.get("summary", f"Live Gemini Audio transcribed customer voice claim on '{extracted_facts['item_name']}'.")
+            confidence = float(gemini_result.get("confidence", 0.88))
+            summary = gemini_result.get("summary", f"{model_name} transcribed customer voice claim on '{extracted_facts['item_name']}'.")
         else:
+            model_name = "Local Deterministic Fallback"
+            mode_name = "FALLBACK"
             await asyncio.sleep(0.40)
             extracted_facts = {
                 "item_name": expected_item,
@@ -49,7 +55,9 @@ class AudioAgent(BaseAgent):
                 "audio_duration_sec": 4.8,
                 "speaker_tone": "Frustrated / Neutral",
                 "voice_authenticity": "Organic",
-                "ai_model": "Local Audio Feature Engine"
+                "model": model_name,
+                "mode": mode_name,
+                "ai_model": model_name
             }
             confidence = 0.80
             summary = f"Voice note transcribed: Customer spoke clearly about defect on '{expected_item}'."
@@ -62,7 +70,7 @@ class AudioAgent(BaseAgent):
             confidence=confidence,
             status="COMPLETED",
             execution_time_ms=0.0,
-            summary=summary
+            summary=summary,
+            model=model_name,
+            mode=mode_name
         )
-
-

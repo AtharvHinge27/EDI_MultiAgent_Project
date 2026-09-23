@@ -21,7 +21,8 @@ export default function App() {
   const [pipelineData, setPipelineData] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [backendHealthy, setBackendHealthy] = useState(false);
-  const [aiEngineName, setAiEngineName] = useState('Local Simulation & Fallback');
+  const [aiEngineName, setAiEngineName] = useState('Local Deterministic Fallback');
+  const [geminiModelName, setGeminiModelName] = useState('Gemini 2.5 Flash');
   const [isLiveAI, setIsLiveAI] = useState(false);
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState('');
@@ -41,7 +42,10 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         setBackendHealthy(true);
-        setAiEngineName(data.ai_engine || 'Local Engine');
+        if (data.gemini_model) {
+          setGeminiModelName(data.gemini_model);
+        }
+        setAiEngineName(data.ai_engine || 'Local Deterministic Fallback');
         setIsLiveAI(!!data.live_ai_active);
         setErrorMsg(null);
       } else {
@@ -63,6 +67,9 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         setIsLiveAI(data.live_ai_active);
+        if (data.gemini_model) {
+          setGeminiModelName(data.gemini_model);
+        }
         setAiEngineName(data.engine);
         setKeySaveMsg('Key saved! Live Gemini AI agents activated.');
         setTimeout(() => {
@@ -74,7 +81,6 @@ export default function App() {
       setKeySaveMsg(`Failed to save key: ${err.message}`);
     }
   };
-
 
   const fetchScenarios = async () => {
     try {
@@ -140,6 +146,19 @@ export default function App() {
     });
   };
 
+  const hasPipelineRun = !!(pipelineData?.agents_output && pipelineData.agents_output.length > 0);
+  const isActualLive = hasPipelineRun
+    ? pipelineData.agents_output.some(a => a.mode === 'LIVE API' || a.extracted_facts?.mode === 'LIVE API')
+    : isLiveAI;
+
+  const currentDisplayModel = hasPipelineRun
+    ? (pipelineData.overall_model || pipelineData.agents_output[0]?.model || (isActualLive ? geminiModelName : 'Local Deterministic Fallback'))
+    : (isLiveAI ? geminiModelName : 'Local Deterministic Fallback');
+
+  const topBadgeText = isActualLive
+    ? `${currentDisplayModel} (Live AI Active)`
+    : 'Model: Local Deterministic Fallback (Mode: FALLBACK)';
+
   return (
     <div className="app-container">
       {/* Top Application Header */}
@@ -163,16 +182,16 @@ export default function App() {
           <div 
             className="glow-pill"
             style={{
-              background: isLiveAI ? 'rgba(168, 85, 247, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-              color: isLiveAI ? '#c084fc' : 'var(--text-secondary)',
-              border: `1px solid ${isLiveAI ? 'rgba(168, 85, 247, 0.4)' : 'var(--border-subtle)'}`,
+              background: isActualLive ? 'rgba(168, 85, 247, 0.15)' : 'rgba(255, 255, 255, 0.05)',
+              color: isActualLive ? '#c084fc' : 'var(--text-secondary)',
+              border: `1px solid ${isActualLive ? 'rgba(168, 85, 247, 0.4)' : 'var(--border-subtle)'}`,
               cursor: 'pointer'
             }}
             onClick={() => setShowKeyModal(true)}
             title="Click to configure Gemini API Key"
           >
-            <Cpu size={13} color={isLiveAI ? '#c084fc' : '#9ca3af'} />
-            {isLiveAI ? 'Gemini 2.5 Flash (Live AI Active)' : 'Engine: Local Fallback (Simulation)'}
+            <Cpu size={13} color={isActualLive ? '#c084fc' : '#9ca3af'} />
+            {topBadgeText}
           </div>
 
           {/* Backend Health Badge */}
@@ -197,7 +216,6 @@ export default function App() {
             <RefreshCw size={13} />
           </button>
         </div>
-
       </header>
 
       {/* Global Connection Warning If Backend Down */}
@@ -300,7 +318,7 @@ export default function App() {
                 <label className="form-label">
                   <span>Gemini API Key</span>
                   <a 
-                    href="https://aistudio.google.com/app/apikey" 
+                    href="https://aistudio.google.dev/app/apikey" 
                     target="_blank" 
                     rel="noreferrer" 
                     style={{ color: '#6366f1', fontSize: '0.7rem' }}
@@ -347,4 +365,3 @@ export default function App() {
     </div>
   );
 }
-

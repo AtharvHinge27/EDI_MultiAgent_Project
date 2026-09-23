@@ -17,29 +17,35 @@ class VisionAgent(BaseAgent):
         expected_item = payload.get("item_name", "Leather Jacket")
 
         # Attempt Real Gemini Multimodal Vision Model
-        from backend.agents.ai_service import run_gemini_vision_agent
-        real_vision = await run_gemini_vision_agent(
-            image_path=image_filename,
-            expected_item=expected_item,
-            image_base64=payload.get("image_base64"),
-            mime_type=payload.get("image_mime_type", "image/jpeg")
-        )
-
+        from backend.agents.ai_service import run_gemini_vision_agent, get_gemini_model_display_name, is_live_ai_available
+        real_vision = None
+        if is_live_ai_available():
+            real_vision = await run_gemini_vision_agent(
+                image_path=image_filename,
+                expected_item=expected_item,
+                image_base64=payload.get("image_base64"),
+                mime_type=payload.get("image_mime_type", "image/jpeg")
+            )
 
         if real_vision and "item_name" in real_vision:
+            model_name = get_gemini_model_display_name()
+            mode_name = "LIVE API"
             detected_item = real_vision.get("item_name", "Apparel")
             damage = real_vision.get("damage", "None")
             confidence = float(real_vision.get("confidence", 0.88))
-            summary = real_vision.get("summary", f"Gemini Vision classified image as '{detected_item}'.")
+            summary = real_vision.get("summary", f"{model_name} classified image as '{detected_item}'.")
             extracted_facts = {
                 "item_name": detected_item,
                 "damage": damage,
                 "visual_category": real_vision.get("visual_category", "Apparel"),
-                "ai_model": "Gemini 2.5 Flash Vision (Live Inference)",
+                "model": model_name,
+                "mode": mode_name,
+                "ai_model": model_name,
                 "anomaly_detected": True if detected_item.lower() != expected_item.lower() else False
             }
         else:
-            # Deterministic Local Fallback Engine
+            model_name = "Local Deterministic Fallback"
+            mode_name = "FALLBACK"
             await asyncio.sleep(0.42)
             scenario = payload.get("scenario_id", "fraud_mismatch")
 
@@ -63,7 +69,9 @@ class VisionAgent(BaseAgent):
                 "item_name": item_name,
                 "damage": damage,
                 "visual_category": "Apparel",
-                "ai_model": "Local Visual Feature Engine",
+                "model": model_name,
+                "mode": mode_name,
+                "ai_model": model_name,
                 "anomaly_detected": True if item_name != expected_item else False
             }
 
@@ -75,6 +83,7 @@ class VisionAgent(BaseAgent):
             confidence=confidence,
             status="COMPLETED",
             execution_time_ms=0.0,
-            summary=summary
+            summary=summary,
+            model=model_name,
+            mode=mode_name
         )
-

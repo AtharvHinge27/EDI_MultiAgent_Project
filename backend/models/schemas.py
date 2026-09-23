@@ -26,8 +26,6 @@ class ClaimSubmissionRequest(BaseModel):
     )
 
 
-
-
 class AgentOutput(BaseModel):
     agent_id: str
     agent_name: str
@@ -37,6 +35,8 @@ class AgentOutput(BaseModel):
     status: str = "COMPLETED"
     execution_time_ms: float
     summary: str
+    model: str = Field(default="Local Deterministic Fallback", description="Actual model name used for inference")
+    mode: str = Field(default="FALLBACK", description="Inference mode: 'LIVE API' or 'FALLBACK'")
 
 
 class PairwiseComparison(BaseModel):
@@ -104,3 +104,5 @@ class PipelineResponse(BaseModel):
     verification: VerificationResult
     decision: DecisionResult
     lineage: LineageGraph
+    overall_model: Optional[str] = Field(default=None, description="Primary model used across pipeline")
+    overall_mode: Optional[str] = Field(default=None, description="Overall execution mode: 'LIVE API' or 'FALLBACK'")

@@ -1,6 +1,8 @@
 import os
 import json
 import logging
+import base64
+import asyncio
 from typing import Optional, Dict, Any
 from pathlib import Path
 from dotenv import load_dotenv
@@ -11,6 +13,8 @@ load_dotenv(dotenv_path=Path(__file__).parent.parent / ".env")
 logger = logging.getLogger(__name__)
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+DEFAULT_GEMINI_DISPLAY = os.environ.get("GEMINI_MODEL_DISPLAY", "Gemini 2.5 Flash").strip()
+DEFAULT_GEMINI_MODEL_ID = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
 
 
 def get_api_key() -> str:
@@ -28,6 +32,16 @@ def set_api_key(key: str):
         f.write(f"GEMINI_API_KEY={GEMINI_API_KEY}\n")
 
 
+def get_gemini_model_display_name() -> str:
+    """Returns the dynamic display name of the Gemini model configured in backend."""
+    return os.environ.get("GEMINI_MODEL_DISPLAY", DEFAULT_GEMINI_DISPLAY)
+
+
+def get_gemini_model_id() -> str:
+    """Returns the Gemini API model identifier string."""
+    return os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL_ID)
+
+
 def is_live_ai_available() -> bool:
     return bool(get_api_key())
 
@@ -38,9 +52,43 @@ def get_genai_client():
         return None
     try:
         from google import genai
-        return genai.Client(api_key=key)
+        from google.genai import types
+        return genai.Client(api_key=key, http_options=types.HttpOptions(timeout=3000))
     except Exception as e:
         logger.warning(f"Failed to initialize google-genai client: {e}")
+        return None
+
+
+def _clean_json_markdown(text: str) -> str:
+    cleaned = text.strip()
+    if cleaned.startswith("```json"):
+        cleaned = cleaned[7:]
+    elif cleaned.startswith("```"):
+        cleaned = cleaned[3:]
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3]
+    return cleaned.strip()
+
+
+async def _execute_generate_content(client, contents) -> Optional[str]:
+    """Helper to run generate_content on configured model with fast timeout."""
+    def _sync_call():
+        model_id = get_gemini_model_id()
+        try:
+            resp = client.models.generate_content(
+                model=model_id,
+                contents=contents,
+            )
+            if resp and resp.text:
+                return resp.text.strip()
+        except Exception as e:
+            logger.warning(f"Gemini call with {model_id} failed: {e}")
+        return None
+
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(_sync_call), timeout=3.5)
+    except Exception as e:
+        logger.warning(f"Gemini content generation timed out or failed: {e}")
         return None
 
 
@@ -74,26 +122,14 @@ Extract the key facts and return ONLY valid JSON with this exact schema:
 }}
 """
     try:
-        response = client.models.generate_content(
-            model="gemini-3.6-flash",
-            contents=prompt,
-        )
-        text = response.text.strip()
-        # Clean JSON markdown if wrapped
-        if text.startswith("```json"):
-            text = text.replace("```json", "", 1)
-        if text.startswith("```"):
-            text = text.replace("```", "", 1)
-        if text.endswith("```"):
-            text = text[:-3]
-        data = json.loads(text.strip())
-        return data
+        text = await _execute_generate_content(client, prompt)
+        if not text:
+            return None
+        return json.loads(_clean_json_markdown(text))
     except Exception as e:
         logger.warning(f"Gemini text agent call failed, falling back to local engine: {e}")
         return None
 
-
-import base64
 
 async def run_gemini_vision_agent(
     image_path: str,
@@ -112,7 +148,6 @@ async def run_gemini_vision_agent(
     image_bytes = None
     if image_base64:
         try:
-            # Strip data URL header if present (e.g. "data:image/jpeg;base64,...")
             if "," in image_base64:
                 header, b64_data = image_base64.split(",", 1)
                 if "image/png" in header:
@@ -158,30 +193,18 @@ Identify the actual item/product shown in the image (e.g., Denim Jeans, Leather 
   "item_name": "exact product category name (e.g. Leather Jacket, Denim Jeans, Running Shoes, Smart Watch)",
   "damage": "visible damage description or 'None'",
   "visual_category": "Apparel/Electronics/Goods",
-  "confidence": 0.92,
+  "confidence": 0.92
 }}
 """
-        response = client.models.generate_content(
+        contents = [
+            types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+            prompt
+        ]
+        text = await _execute_generate_content(client, contents)
+        if not text:
+            return None
 
-            model="gemini-3.6-flash",
-            contents=[
-                types.Part.from_bytes(
-                    data=image_bytes,
-                    mime_type="image/jpeg",
-                ),
-                prompt,
-            ],
-        )
-        text = response.text.strip()
-        if text.startswith("```json"):
-            text = text.replace("```json", "", 1)
-        if text.startswith("```"):
-            text = text.replace("```", "", 1)
-        if text.endswith("```"):
-            text = text[:-3]
-        data = json.loads(text.strip())
-
-        # Normalize garment name for clear presentation
+        data = json.loads(_clean_json_markdown(text))
         raw_name = data.get("item_name", "").lower()
         if "jean" in raw_name or "denim" in raw_name:
             data["item_name"] = "Denim Jeans"
@@ -253,18 +276,11 @@ Verify if this document represents a valid purchase for the item, extract the it
         if doc_bytes and mime_type in ["application/pdf", "image/jpeg", "image/png"]:
             contents.insert(0, types.Part.from_bytes(data=doc_bytes, mime_type=mime_type))
 
-        response = client.models.generate_content(
-            model="gemini-3.6-flash",
-            contents=contents,
-        )
-        text = response.text.strip()
-        if text.startswith("```json"):
-            text = text.replace("```json", "", 1)
-        if text.startswith("```"):
-            text = text.replace("```", "", 1)
-        if text.endswith("```"):
-            text = text[:-3]
-        return json.loads(text.strip())
+        text = await _execute_generate_content(client, contents)
+        if not text:
+            return None
+
+        return json.loads(_clean_json_markdown(text))
     except Exception as e:
         logger.warning(f"Gemini document agent call failed: {e}")
         return None
@@ -329,20 +345,11 @@ Identify the product discussed, defects mentioned, emotional tone, and authentic
         if audio_bytes:
             contents.insert(0, types.Part.from_bytes(data=audio_bytes, mime_type=mime_type))
 
-        response = client.models.generate_content(
-            model="gemini-3.6-flash",
-            contents=contents,
-        )
-        text = response.text.strip()
-        if text.startswith("```json"):
-            text = text.replace("```json", "", 1)
-        if text.startswith("```"):
-            text = text.replace("```", "", 1)
-        if text.endswith("```"):
-            text = text[:-3]
-        return json.loads(text.strip())
+        text = await _execute_generate_content(client, contents)
+        if not text:
+            return None
+
+        return json.loads(_clean_json_markdown(text))
     except Exception as e:
         logger.warning(f"Gemini audio agent call failed: {e}")
         return None
-
-

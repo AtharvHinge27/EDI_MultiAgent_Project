@@ -13,7 +13,7 @@ class DocumentAgent(BaseAgent):
         )
 
     async def process(self, payload: Dict[str, Any]) -> AgentOutput:
-        from backend.agents.ai_service import is_live_ai_available, run_gemini_document_agent
+        from backend.agents.ai_service import is_live_ai_available, run_gemini_document_agent, get_gemini_model_display_name
         is_live = is_live_ai_available()
 
         order_id = payload.get("order_id", "OD-98241")
@@ -33,17 +33,23 @@ class DocumentAgent(BaseAgent):
             )
 
         if gemini_result:
+            model_name = get_gemini_model_display_name()
+            mode_name = "LIVE API"
             extracted_facts = {
                 "item_name": gemini_result.get("item_name", expected_item),
                 "invoice_order_id": gemini_result.get("invoice_order_id", order_id),
                 "invoice_total": gemini_result.get("invoice_total", f"₹{price:,.2f}"),
                 "purchase_verified": gemini_result.get("purchase_verified", True),
                 "return_window_valid": gemini_result.get("return_window_valid", True),
-                "ai_model": "Gemini 3.6 Flash Document Intelligence"
+                "model": model_name,
+                "mode": mode_name,
+                "ai_model": model_name
             }
-            confidence = gemini_result.get("confidence", 0.96)
-            summary = gemini_result.get("summary", f"Live Gemini Document analysis verified invoice for '{extracted_facts['item_name']}'.")
+            confidence = float(gemini_result.get("confidence", 0.96))
+            summary = gemini_result.get("summary", f"{model_name} verified invoice for '{extracted_facts['item_name']}'.")
         else:
+            model_name = "Local Deterministic Fallback"
+            mode_name = "FALLBACK"
             await asyncio.sleep(0.35)
             extracted_facts = {
                 "item_name": expected_item,
@@ -51,7 +57,9 @@ class DocumentAgent(BaseAgent):
                 "invoice_total": f"₹{price:,.2f}",
                 "purchase_verified": True,
                 "return_window_valid": True,
-                "ai_model": "Local Document Parser Engine"
+                "model": model_name,
+                "mode": mode_name,
+                "ai_model": model_name
             }
             confidence = 0.95
             summary = f"Invoice verified: Order {order_id} confirms purchase of '{expected_item}' for ₹{price}."
@@ -64,7 +72,7 @@ class DocumentAgent(BaseAgent):
             confidence=confidence,
             status="COMPLETED",
             execution_time_ms=0.0,
-            summary=summary
+            summary=summary,
+            model=model_name,
+            mode=mode_name
         )
-
-

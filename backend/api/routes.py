@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime
 from typing import List, Dict, Any
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from backend.models.schemas import (
     ClaimSubmissionRequest,
@@ -19,35 +20,40 @@ from backend.logging.lineage import LineageTracker
 router = APIRouter(prefix="/api")
 
 
-from pydantic import BaseModel
-
 class APIKeyPayload(BaseModel):
     api_key: str
 
+
 @router.get("/health")
 async def health_check():
-    from backend.agents.ai_service import is_live_ai_available
+    from backend.agents.ai_service import is_live_ai_available, get_gemini_model_display_name
     has_live = is_live_ai_available()
+    gemini_model = get_gemini_model_display_name()
     return {
         "status": "healthy",
         "architecture": "Domain-Agnostic Multi-Agent Verification Architecture",
         "demonstration_domain": "E-Commerce Return/Exchange Fraud Detection",
         "supported_modalities": ["text", "vision", "document", "audio"],
-        "ai_engine": "Gemini 2.5 Flash (Live Multi-Modal AI)" if has_live else "Local Simulation & Fallback Engine",
-        "live_ai_active": has_live
+        "gemini_model": gemini_model,
+        "ai_engine": f"{gemini_model} (Live AI Active)" if has_live else "Local Deterministic Fallback",
+        "live_ai_active": has_live,
+        "mode": "LIVE API" if has_live else "FALLBACK"
     }
 
 
 @router.post("/set-api-key")
 async def set_gemini_key(payload: APIKeyPayload):
-    from backend.agents.ai_service import set_api_key, is_live_ai_available
+    from backend.agents.ai_service import set_api_key, is_live_ai_available, get_gemini_model_display_name
     set_api_key(payload.api_key)
+    has_live = is_live_ai_available()
+    gemini_model = get_gemini_model_display_name()
     return {
         "success": True,
-        "live_ai_active": is_live_ai_available(),
-        "engine": "Gemini 2.5 Flash (Live Multi-Modal AI)" if is_live_ai_available() else "Local Simulation & Fallback Engine"
+        "live_ai_active": has_live,
+        "gemini_model": gemini_model,
+        "engine": f"{gemini_model} (Live AI Active)" if has_live else "Local Deterministic Fallback",
+        "mode": "LIVE API" if has_live else "FALLBACK"
     }
-
 
 
 @router.get("/scenarios")
@@ -151,6 +157,11 @@ async def verify_return(claim_input: ClaimSubmissionRequest) -> PipelineResponse
         decision=decision_result
     )
 
+    is_live = any(getattr(a, "mode", "") == "LIVE API" for a in agents_output)
+    from backend.agents.ai_service import get_gemini_model_display_name
+    overall_mode = "LIVE API" if is_live else "FALLBACK"
+    overall_model = get_gemini_model_display_name() if is_live else "Local Deterministic Fallback"
+
     return PipelineResponse(
         transaction_id=f"TX-{claim_input.order_id}-{int(datetime.now().timestamp())}",
         timestamp=datetime.now().isoformat(),
@@ -159,5 +170,7 @@ async def verify_return(claim_input: ClaimSubmissionRequest) -> PipelineResponse
         agents_output=agents_output,
         verification=verification_result,
         decision=decision_result,
-        lineage=dag
+        lineage=dag,
+        overall_model=overall_model,
+        overall_mode=overall_mode
     )

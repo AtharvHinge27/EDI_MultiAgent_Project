@@ -191,14 +191,7 @@ export default function AgentDashboard({
                           <span className="fact-val">{agent.extracted_facts.damage}</span>
                         </div>
                       )}
-                      {agent.extracted_facts.ai_model && (
-                        <div className="fact-row">
-                          <span className="fact-label">Active Model:</span>
-                          <span style={{ color: '#c084fc', fontSize: '0.72rem', fontWeight: 600 }}>
-                            {agent.extracted_facts.ai_model}
-                          </span>
-                        </div>
-                      )}
+
                       <div className="fact-row">
                         <span className="fact-label">Latency:</span>
                         <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
