@@ -65,9 +65,10 @@ D > 0.35 & \longrightarrow \mathbf{ESCALATE\_TO\_HUMAN}
 EDI_MultiAgent_Project/
 ├── backend/
 │   ├── agents/
+│   │   ├── ai_service.py          # Gemini 3.5 Flash Lite client, validation & trace capture
 │   │   ├── base_agent.py          # Abstract domain-agnostic agent interface
 │   │   ├── text_agent.py          # NLP & sentiment extraction
-│   │   ├── vision_agent.py        # Object & visual feature detection
+│   │   ├── vision_agent.py        # Object, condition & damage detection (real uploads)
 │   │   ├── document_agent.py      # Invoice OCR & order verification
 │   │   └── audio_agent.py         # Speech recognition & tone analysis
 │   ├── verifier/
@@ -77,24 +78,30 @@ EDI_MultiAgent_Project/
 │   ├── logging/
 │   │   └── lineage.py             # Causal DAG builder (nodes & edges)
 │   ├── models/
-│   │   └── schemas.py             # Pydantic data schemas
+│   │   └── schemas.py             # Pydantic data schemas (incl. gemini_trace)
 │   ├── api/
-│   │   └── routes.py              # FastAPI endpoints (/api/verify-return, /api/scenarios)
+│   │   └── routes.py              # FastAPI endpoints (/api/health, /api/verify-return, /api/scenarios)
+│   ├── .env.example               # Safe template for local environment variables
 │   ├── main.py                    # Application entrypoint & CORS
 │   └── requirements.txt
 ├── frontend/                      # React 19 + Vite + Lucide Icons
-│   ├── public/                    # Realistic assets (leather_jacket.jpg, denim_jeans.jpg)
+│   ├── public/                    # Sample assets (leather_jacket.jpg, denim_jeans.jpg)
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── EcommerceLeft.jsx  # 50% Customer return experience
-│   │   │   ├── AgentDashboard.jsx # 50% AI engine live execution internals
-│   │   │   └── InspectionModal.jsx# Raw JSON & DAG node inspector
-│   │   ├── App.jsx                # Split screen layout & state management
-│   │   ├── App.css                # Polished glassmorphism styles
-│   │   └── index.css              # Design tokens & typography
+│   │   │   ├── EcommerceLeft.jsx      # 50% Customer return experience + Custom Live Upload
+│   │   │   ├── AgentDashboard.jsx     # 50% Pipeline Flow, Causal DAG & tab switcher
+│   │   │   ├── GeminiOutputViewer.jsx # Real Gemini prompt/raw response/output inspector
+│   │   │   ├── MonitoringDashboard.jsx# Real-time cards, tables, charts & reliability monitoring
+│   │   │   └── InspectionModal.jsx    # Raw JSON & DAG node inspector
+│   │   ├── App.jsx                    # Split screen layout, history & Light/Dark theme toggle
+│   │   ├── App.css                    # Polished glassmorphism styles
+│   │   └── index.css                  # Design tokens, typography & Light/Dark themes
 │   └── package.json
+├── START_PROJECT.bat              # One-click Windows launcher (checks deps, opens browser)
+├── STOP_PROJECT.bat               # Safely stops services on ports 8000 & 5173
 └── tests/
-    └── test_pipeline.py           # Pytest test suite for parallel agents & math
+    ├── test_pipeline.py           # Pytest suite for parallel agents, verifier & DAG
+    └── test_vision_gemini.py      # Pytest suite for Gemini Vision validation, fallback & errors
 ```
 
 ---
@@ -105,21 +112,44 @@ EDI_MultiAgent_Project/
 - Python 3.10+
 - Node.js 18+
 
-### Step 1: Start the Backend Server
-Open a terminal in `d:/EDI_MultiAgent_Project`:
+### Install Dependencies
 ```bash
-python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+pip install -r backend/requirements.txt
+cd frontend && npm install
+```
+
+### Configure Environment Variables (Optional for Live AI)
+Copy `backend/.env.example` to `backend/.env` and add your Gemini API key:
+```env
+GEMINI_API_KEY=your_google_gemini_api_key_here
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_MODEL_DISPLAY=Gemini 3.5 Flash Lite
+GEMINI_TIMEOUT_SECONDS=30
+```
+> **Security Note:** `backend/.env` is excluded by `.gitignore`. Never commit API keys or expose them in frontend code.
+
+### Option A: One-Click Windows Launcher
+Double-click **`START_PROJECT.bat`** to automatically:
+1. Verify Python, Node.js, backend packages, and `frontend/node_modules`.
+2. Start FastAPI (`http://localhost:8000`) and Vite (`http://localhost:5173`).
+3. Wait until port `5173` is ready and open the app in your default browser.
+
+To stop both services safely, double-click **`STOP_PROJECT.bat`**.
+
+### Option B: Manual Start
+Open a terminal in the project root:
+```bash
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 API docs available at: `http://localhost:8000/docs`
 
-### Step 2: Start the Frontend Application
-Open a second terminal in `d:/EDI_MultiAgent_Project/frontend`:
+Open a second terminal in `frontend/`:
 ```bash
 npm run dev
 ```
 Open `http://localhost:5173/` in your browser.
 
-### Step 3: Run Automated Tests
+### Run Automated Tests
 ```bash
 python -m pytest tests/ -v
 ```
@@ -129,10 +159,19 @@ python -m pytest tests/ -v
 ## 5. Real Multi-Modal AI vs Deterministic Fallback (Hybrid Mode)
 
 The architecture supports both **Live Cloud Multi-Modal AI** and **Deterministic Local Simulation**:
-- **Live AI Mode**: Activated by entering a free [Google Gemini API Key](https://aistudio.google.com/app/apikey).
-  - Uses `gemini-2.5-flash` with zero GPU VRAM consumption.
-  - Performs real visual feature detection on uploaded images (`leather_jacket.jpg` vs `denim_jeans.jpg`).
-  - Performs real NLP entity extraction from customer statements.
-  - Can be activated directly in the UI via the top-bar modal or via `.env` (`GEMINI_API_KEY=...`).
-- **Deterministic Local Fallback**: When no API key is provided or if internet disconnects, the system seamlessly operates in deterministic mode so your live demonstration **never crashes or freezes**.
+- **Live AI Mode**: Activated by configuring a [Google Gemini API Key](https://aistudio.google.com/app/apikey) in `backend/.env` or via the top-bar modal.
+  - Uses **`gemini-3.5-flash-lite`** via the official `google-genai` SDK with configurable 30s timeouts.
+  - Analyzes **real uploaded photographs** (`JPEG`, `JPG`, `PNG`, `WEBP`, validated via Pillow) without silently substituting sample images on custom upload failures.
+  - Extracts structured visual intelligence: `item_name`, `visual_category`, `damage`, `damage_location`, `visible_defects`, `claimed_damage_supported`, `confidence`, and `summary`.
+  - Runs live NLP, document OCR, and audio analysis across all four agents.
+  - Captures real request/response traces (`gemini_trace`) for inspection in the UI.
+- **Deterministic Local Fallback**: When no API key is configured or if the API is unreachable, preset scenarios safely fall back to deterministic local execution without crashing.
+
+---
+
+## 6. Key UI Features
+- **Custom Live Upload**: Upload real product photos from your computer with client-side format/size validation, preview, filename display, and live error feedback.
+- **View Gemini Outputs**: Inspect per-agent input data, exact prompt sent to Gemini, raw Gemini response, processed agent output, API status (`Success` / `Failed` / `Fallback`), confidence, and latency — clearly separated from the final cross-modal verification result.
+- **AI Agent Monitoring Dashboard**: Real-time performance cards, performance table, confidence/latency/API/agreement charts, execution history (persisted locally in `localStorage`), filters by agent & run, and reliability monitoring distinguishing **Confidence**, **Consistency**, and **Correctness (`Not verified`)**.
+- **Light / Dark Theme Toggle**: Switch between Dark and Light themes in the header (persisted locally).
 

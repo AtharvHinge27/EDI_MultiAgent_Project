@@ -15,8 +15,8 @@ load_dotenv(dotenv_path=Path(__file__).parent.parent / ".env")
 logger = logging.getLogger(__name__)
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-DEFAULT_GEMINI_DISPLAY = os.environ.get("GEMINI_MODEL_DISPLAY", "Gemini 2.5 Flash").strip()
-DEFAULT_GEMINI_MODEL_ID = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+DEFAULT_GEMINI_DISPLAY = os.environ.get("GEMINI_MODEL_DISPLAY", "Gemini 3.5 Flash Lite").strip()
+DEFAULT_GEMINI_MODEL_ID = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 SUPPORTED_IMAGE_MIMES = {"image/jpeg", "image/png", "image/webp"}
 PIL_FORMAT_TO_MIME = {
     "JPEG": "image/jpeg",

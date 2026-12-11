@@ -24,7 +24,7 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [backendHealthy, setBackendHealthy] = useState(false);
   const [aiEngineName, setAiEngineName] = useState('Local Deterministic Fallback');
-  const [geminiModelName, setGeminiModelName] = useState('Gemini 2.5 Flash');
+  const [geminiModelName, setGeminiModelName] = useState('Gemini 3.5 Flash Lite');
   const [isLiveAI, setIsLiveAI] = useState(false);
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState('');
