@@ -1,0 +1,651 @@
+================================================================================
+  PROJECT_EXPLANATION.txt
+  Domain-Agnostic Multi-Agent Verification Architecture
+  Complete Project Guide for Team Members (Beginner-Friendly)
+================================================================================
+
+Welcome! If you are new to this project or preparing for a presentation, this
+guide explains everything about our system in plain English. You do not need to
+open the source code to understand how it works.
+
+
+--------------------------------------------------------------------------------
+1. PROJECT INTRODUCTION
+--------------------------------------------------------------------------------
+
+WHAT IS OUR PROJECT?
+Our project is called the "Domain-Agnostic Multi-Agent Verification
+Architecture." It is a Semester 3 Engineering Design & Innovation (EDI) project
+that checks whether different pieces of evidence about the same claim actually
+agree with each other.
+
+Instead of asking one AI model to guess an answer, our system sends different
+types of evidence—text, images, documents, and audio—to four separate AI
+agents. Each agent checks only its own type of input and reports what it found
+along with a confidence score. Then, a verifier compares all the agents' answers
+against each other, calculates how strongly they disagree, makes a final
+decision, and draws a step-by-step diagram showing how that decision was made.
+
+IMPORTANT: THIS IS NOT AN E-COMMERCE WEBSITE!
+Even though the screen looks like an online shopping return portal, we did NOT
+build an e-commerce store. E-commerce return verification is simply our
+demonstration scenario—an easy, relatable example that helps anyone understand
+how our verification architecture works. The core verification engine itself is
+domain-agnostic, meaning the same idea can be reused in insurance, banking,
+healthcare, identity checks, and more.
+
+WHAT PROBLEM DOES IT SOLVE?
+Real-world decisions rarely depend on just one type of information. People
+submit written statements, photos, invoices, and voice messages together.
+Sometimes these pieces contradict each other—either by honest mistake or fraud.
+Checking them with a single AI model is risky because that model can miss
+clues, misunderstand one input, or give a confident answer that is still wrong.
+
+WHY DO WE NEED THIS SYSTEM?
+We need a system that:
+  - Looks at multiple types of evidence independently.
+  - Spots contradictions between them automatically.
+  - Weighs disagreements using each agent's confidence score.
+  - Explains its final decision clearly instead of acting like a black box.
+  - Lets developers inspect what the AI actually received and replied.
+
+WHAT MAKES OUR APPROACH DIFFERENT FROM ONE AI MODEL?
+  - One AI model gives one opinion.
+  - Our system runs four specialized agents in parallel (at the same time),
+    compares every pair of agents, calculates a conflict score called
+    "divergence," and routes unclear or conflicting cases for recheck or
+    human review.
+
+WHAT IS THE FINAL OUTPUT OF OUR SYSTEM?
+Every run produces:
+  1. Individual structured results from all four agents (Text, Vision, Document,
+     Audio) with confidence scores and processing times.
+  2. Six pairwise comparison results showing which agents agreed or disagreed.
+  3. A confidence-weighted Divergence Score (between 0.0 and 1.0).
+  4. One of three final decisions:
+       - AUTO_APPROVE      (Divergence <= 0.20)
+       - SECONDARY_RECHECK (0.20 < Divergence <= 0.35)
+       - ESCALATE_TO_HUMAN (Divergence > 0.35)
+  5. A plain-English explanation of why that decision was chosen.
+  6. A Causal DAG (lineage graph) tracing the full path from input to decision.
+  7. Live monitoring stats and raw Gemini API traces in the right-hand panel.
+
+
+--------------------------------------------------------------------------------
+2. PROBLEM WITH EXISTING AI AGENTS AND OUR SOLUTION
+--------------------------------------------------------------------------------
+
+Even modern AI models make mistakes. Below are the main problems with relying
+on a single AI agent, a simple example of each, and how our project reduces
+that risk.
+
+NOTE: Our system does NOT completely eliminate AI mistakes or hallucinations,
+and it does NOT guarantee 100% correctness. Its goal is to reduce risk, catch
+contradictions early, and make decisions transparent.
+
+PROBLEM 1: AI CAN GENERATE INCORRECT INFORMATION (HALLUCINATION)
+  - What it means: An AI can invent details that are not actually in the input.
+  - Example: A customer claims a jacket has a broken zipper. A single AI might
+    agree just because the text says so, even if the photo shows no damage.
+  - Our approach: The Vision Agent is explicitly instructed NOT to invent
+    damage just because the customer claimed it, and to return "None" or
+    "Unclear" when damage cannot be seen. Its result is then cross-checked
+    against the other agents.
+
+PROBLEM 2: AI CAN MISUNDERSTAND IMAGES, TEXT, DOCUMENTS, OR AUDIO
+  - What it means: Each input format (photo, invoice, voice note, text) can be
+    blurry, noisy, or confusing. One model looking at everything at once can
+    overlook an error.
+  - Example: A receipt says "Leather Jacket," while a customer uploads a photo
+    of "Denim Jeans."
+  - Our approach: Four independent agents specialize in one modality each (Text,
+    Vision, Document, Audio). Every agent analyzes its own evidence separately
+    before results are compared.
+
+PROBLEM 3: AI CAN BE CONFIDENT BUT STILL WRONG
+  - What it means: An AI might report 92% confidence on an incorrect answer.
+  - Example: A Vision model might misread a dark product photo and feel very
+    sure about the wrong item name.
+  - Our approach: Our Monitoring Dashboard deliberately separates Confidence
+    (how sure an agent feels), Consistency (whether agents agree with each
+    other), and Correctness (whether the answer matches verified ground truth,
+    shown as "Not verified" when no human-reviewed answer exists).
+
+PROBLEM 4: A SINGLE MODEL CANNOT EASILY CHECK ITS OWN CONCLUSIONS
+  - What it means: If one model makes a mistake, it rarely catches itself.
+  - Example: A text-only chatbot accepts a customer's return story without
+    knowing what the uploaded photo actually shows.
+  - Our approach: Our Cross-Modal Verifier runs all C(4, 2) = 6 pairwise
+    comparisons between independent agents so any single agent that disagrees
+    with the rest is immediately flagged.
+
+PROBLEM 5: DIFFERENT INPUTS MAY CONTRADICT ONE ANOTHER
+  - What it means: Real claims often contain mixed signals.
+  - Example: Text, Invoice, and Audio all mention "Leather Jacket," while the
+    uploaded photo shows "Denim Jeans."
+  - Our approach: We calculate a confidence-weighted Divergence Score. When
+    high-confidence agents disagree, the penalty is larger, pushing the claim
+    to SECONDARY_RECHECK or ESCALATE_TO_HUMAN.
+
+PROBLEM 6: HARD TO UNDERSTAND WHY AN AI MADE A DECISION
+  - What it means: Many AI tools just print "Rejected" with no proof or reason.
+  - Example: A reviewer gets an alert saying "Fraud suspected" without knowing
+    which file caused it.
+  - Our approach: We build a Causal DAG (Directed Acyclic Graph) connecting the
+    input order -> each agent -> the verifier -> the divergence score -> the
+    final decision. We also provide the Gemini Output Viewer so reviewers can
+    inspect the exact prompt sent to Gemini and the raw response received.
+
+
+--------------------------------------------------------------------------------
+3. PROJECT ARCHITECTURE AND COMPONENTS
+--------------------------------------------------------------------------------
+
+Our project follows a clean client-server architecture that runs locally on
+your computer (frontend on port 5173, backend on port 8000).
+
+SIMPLE TEXT ARCHITECTURE DIAGRAM
+================================
+
+  +---------------------------------------------------------------+
+  |                FRONTEND (React 19 + Vite :5173)               |
+  |                                                               |
+  |  [Left 50%] Customer Portal         [Right 50%] AI Dashboard  |
+  |  - Scenario presets                 - Pipeline Flow view      |
+  |  - Custom Live Upload (PC files)    - Causal DAG view         |
+  |  - Text / Image / PDF / Audio       - View Gemini Outputs     |
+  |  - Light / Dark Theme toggle        - Monitoring Dashboard    |
+  +-------------------------------+-------------------------------+
+                                  |
+                         HTTP JSON (POST /api/verify-return)
+                                  v
+  +---------------------------------------------------------------+
+  |                BACKEND (Python + FastAPI :8000)               |
+  |                                                               |
+  |   1. Receives ClaimSubmissionRequest (validated by Pydantic)  |
+  |   2. Runs 4 independent agents IN PARALLEL (asyncio.gather):  |
+  |                                                               |
+  |      +-------------+  +--------------+  +-----------+  +----+ |
+  |      | Text Agent  |  | Vision Agent |  | Doc Agent |  |Aud.| |
+  |      +------+------+  +------+-------+  +-----+-----+  +-+--+ |
+  |             |                |                |          |    |
+  |             +----------------+-------+--------+----------+    |
+  |                                      |                        |
+  |              (Uses Google Gemini API: gemini-3.5-flash-lite   |
+  |               OR Local Deterministic Fallback if offline/no   |
+  |               API key)                                        |
+  |                                      v                        |
+  |   3. Cross-Modal Verifier: C(4,2) = 6 pairwise comparisons    |
+  |      & confidence-weighted Divergence Score (0.0 to 1.0)      |
+  |                                      v                        |
+  |   4. Decision Engine: Threshold policy + plain explanation    |
+  |      AUTO_APPROVE | SECONDARY_RECHECK | ESCALATE_TO_HUMAN     |
+  |                                      v                        |
+  |   5. Lineage Tracker: Builds Causal DAG (nodes + edges)       |
+  +-------------------------------+-------------------------------+
+                                  |
+                         JSON PipelineResponse
+                                  v
+  +---------------------------------------------------------------+
+  |   FRONTEND DISPLAYS:                                          |
+  |   Agent Cards, Pairwise Matrix, Divergence Gauge, Decision,   |
+  |   Causal DAG, Gemini Output Viewer & Monitoring Dashboard     |
+  |   (Execution history saved locally in browser localStorage)   |
+  +---------------------------------------------------------------+
+
+ROLE OF EVERY MAJOR COMPONENT
+-----------------------------
+1. Frontend (React 19 + Vite, frontend/src/)
+   The web interface in your browser. Left 50% lets users submit return claims
+   using preset scenarios or real uploaded files. Right 50% shows the AI engine
+   internals, DAG, Gemini outputs, and monitoring dashboard. Includes a Light /
+   Dark theme toggle and stores recent run history in localStorage.
+
+2. Backend (Python + FastAPI, backend/)
+   The brain of the project running on http://localhost:8000 (API docs at
+   http://localhost:8000/docs). Receives requests, validates data with Pydantic,
+   runs all four agents in parallel using asyncio.gather(), and returns the
+   complete PipelineResponse JSON.
+
+3. Gemini API (backend/agents/ai_service.py)
+   Connects to Google's official `google-genai` SDK using the configured model
+   `gemini-3.5-flash-lite` and API key stored safely in `backend/.env` (never
+   exposed in frontend code). Supports a configurable 30-second timeout, JSON
+   mode, error classification (timeout, invalid key, rate limit, 503), and
+   Pillow-based image validation (JPEG, JPG, PNG, WEBP). If no API key is set or
+   the API fails on a preset scenario, the backend switches to a Local
+   Deterministic Fallback so the demo does not crash.
+
+4. Text Agent (backend/agents/text_agent.py)
+   Reads the customer's written statement and selected return reason, then
+   extracts the claimed item name, described damage, customer sentiment/intent,
+   confidence score, and a one-sentence summary.
+
+5. Vision Agent (backend/agents/vision_agent.py)
+   Inspects the product photograph (either a preset sample image or a real
+   uploaded photo from your computer). Extracts item name, visual category,
+   visible damage, damage location, list of visible defects, whether claimed
+   damage is visually supported, confidence score, and summary. In Custom Live
+   Upload mode, if an image is invalid or the API fails, it reports an explicit
+   ERROR instead of silently substituting a sample image.
+
+6. Document Agent (backend/agents/document_agent.py)
+   Checks the invoice/purchase proof (PDF, JPG, or PNG). Extracts the billed
+   item name, order ID, invoice total, purchase validity, return-window status,
+   confidence score, and summary.
+
+7. Audio Agent (backend/agents/audio_agent.py)
+   Analyzes the customer's voice note (WAV, MP3, OGG, M4A) along with claim
+   context. Extracts the item mentioned, described damage, audio duration,
+   speaker tone, voice authenticity, confidence score, and summary.
+
+8. Cross-Modal Verifier (backend/verifier/cross_modal_verifier.py)
+   Takes all 4 AgentOutput objects and compares every unique pair (6 pairs
+   total). Checks whether `item_name` matches (and `damage` matches when both
+   agents provide it). Computes each pair's joint confidence weight (c_i * c_j),
+   applies a conflict penalty on mismatches, and outputs the normalized
+   Divergence Score.
+
+9. Decision Engine (backend/decision/decision_engine.py)
+   Applies threshold rules to the Divergence Score:
+     - D <= 0.20          -> AUTO_APPROVE (green)
+     - 0.20 < D <= 0.35   -> SECONDARY_RECHECK (amber)
+     - D > 0.35           -> ESCALATE_TO_HUMAN (red)
+   Also writes a dynamic, human-readable explanation listing which agents
+   conflicted or agreed.
+
+10. Causal DAG / Lineage (backend/logging/lineage.py)
+    Builds a Directed Acyclic Graph (nodes and edges) connecting the Input
+    Order -> each of the 4 Agents -> Cross-Modal Verifier -> Divergence Score
+    -> Final Decision. Users can click any node in the UI to inspect its data.
+
+11. Gemini Output Viewer (frontend/src/components/GeminiOutputViewer.jsx)
+    Accessed via the "View Gemini Outputs" button on the right panel. Shows the
+    real captured `gemini_trace` for each agent: input received, exact prompt
+    sent to Gemini, attached media metadata, raw Gemini response, processed
+    agent output, API status (Success / Failed / Fallback), confidence,
+    processing time, and any error details—clearly separated from the final
+    verification result.
+
+12. AI Agent Monitoring Dashboard (frontend/src/components/MonitoringDashboard.jsx)
+    Accessed via the "Monitoring Dashboard" button on the right panel. Shows
+    performance cards, an agent performance table, confidence/latency/API/
+    agreement charts, execution history trend, filters by agent and run, and
+    reliability monitoring (Confidence vs Consistency vs Correctness).
+
+
+--------------------------------------------------------------------------------
+4. HOW THE PROJECT WORKS - STEP BY STEP
+--------------------------------------------------------------------------------
+
+Let's follow ONE continuous example from start to finish:
+  Scenario: Default Fraud Mismatch Demo (`fraud_mismatch`)
+  - Order ID: OD-98241
+  - Expected Product: Leather Jacket (₹2,499)
+  - Customer Claim: "My leather jacket arrived with a completely broken zipper
+    on the front opening."
+  - Uploaded Photo: Actually shows a pair of Denim Jeans with no damage!
+  - Invoice PDF: Confirms purchase of Leather Jacket (₹2,499)
+  - Voice Note: Customer talks about a broken zipper on the Leather Jacket.
+
+STEP 1: USER OPENS THE PROJECT AND SUBMITS INFORMATION
+  - What happens: The user opens http://localhost:5173 (or double-clicks
+    START_PROJECT.bat), selects a scenario (or Custom Live Upload), and clicks
+    "SUBMIT RETURN REQUEST".
+  - Component: Frontend (EcommerceLeft.jsx & App.jsx).
+  - Example: The browser sends a POST request to
+    http://localhost:8000/api/verify-return with the claim JSON.
+
+STEP 2: THE SYSTEM RECEIVES THE AVAILABLE INPUTS
+  - What happens: FastAPI receives the request and validates all fields (order
+    ID, item name, price, reason, description, image filename/base64/MIME type,
+    invoice, audio, and scenario ID).
+  - Component: Backend API (routes.py) and Pydantic schema (schemas.py).
+  - Example: Invalid data shapes are rejected immediately before any AI runs.
+
+STEP 3: EACH SUITABLE AI AGENT RECEIVES ITS RESPECTIVE INPUT
+  - What happens: The backend creates all four agents and runs them at the
+    same time (in parallel) using `asyncio.gather()`.
+  - Component: routes.py & BaseAgent (base_agent.py).
+  - Example: TextAgent gets the written claim, VisionAgent gets the uploaded
+    photo, DocumentAgent gets the invoice PDF, and AudioAgent gets the voice
+    note—all simultaneously so we don't wait for them one by one.
+
+STEP 4: THE AGENTS USE THE GEMINI API TO ANALYZE THE INFORMATION
+  - What happens: If a Gemini API key is configured, each agent builds a clear
+    prompt and calls `gemini-3.5-flash-lite` via `ai_service.py` (with a 30s
+    configurable timeout and JSON output mode). Real prompts and raw responses
+    are saved in `gemini_trace`. If no key is configured or the API fails on a
+    preset scenario, the agent uses its Local Deterministic Fallback.
+  - Component: ai_service.py & the 4 agent files.
+  - Example: VisionAgent validates the image bytes with Pillow and sends the
+    actual photograph to Gemini asking what product is shown and whether any
+    damage is truly visible.
+
+STEP 5: EACH AGENT GENERATES STRUCTURED OUTPUT AND CONFIDENCE SCORE
+  - What happens: Each agent converts the analysis into a standard `AgentOutput`
+    object containing extracted facts, confidence score (0.0 to 1.0), execution
+    time (ms), summary, mode (`LIVE API` or `FALLBACK`), and `gemini_trace`.
+  - Component: TextAgent, VisionAgent, DocumentAgent, AudioAgent.
+  - Example (using our typical fallback numbers for easy math):
+      * TextAgent:     item="Leather Jacket", damage="Broken zipper", conf=0.90
+      * VisionAgent:   item="Denim Jeans",    damage="None",          conf=0.85
+      * DocumentAgent: item="Leather Jacket",                         conf=0.95
+      * AudioAgent:    item="Leather Jacket", damage="Broken zipper", conf=0.80
+
+STEP 6: THE CROSS-MODAL VERIFIER COMPARES THE FINDINGS
+  - What happens: All four AgentOutput objects are passed to the verifier,
+    which checks whether each pair agrees on `item_name` (and `damage` if both
+    agents report a damage value).
+  - Component: CrossModalVerifier (cross_modal_verifier.py).
+  - Example: Text vs Document both say "Leather Jacket" (MATCH). Text vs Vision
+    say "Leather Jacket" vs "Denim Jeans" (MISMATCH / CONTRADICTION).
+
+STEP 7: PAIRWISE COMPARISON — WHY 4 AGENTS MAKE 6 UNIQUE PAIRS
+  - What happens: We compare every agent against every other agent once, with
+    no self-comparisons and no duplicates. The formula is:
+        C(4, 2) = (4 * 3) / 2 = 6 unique pairs
+  - Component: CrossModalVerifier (`itertools.combinations`).
+  - The 6 pairs in our example:
+      1. Text <-> Vision       : Jacket vs Jeans   -> MISMATCH
+      2. Text <-> Document     : Jacket vs Jacket  -> MATCH
+      3. Text <-> Audio        : Jacket vs Jacket  -> MATCH
+      4. Vision <-> Document   : Jeans vs Jacket   -> MISMATCH
+      5. Vision <-> Audio      : Jeans vs Jacket   -> MISMATCH
+      6. Document <-> Audio    : Jacket vs Jacket  -> MATCH
+    Result: 3 Matches, 3 Mismatches.
+
+STEP 8: CONFIDENCE-WEIGHTED DIVERGENCE IDENTIFIES CONTRADICTIONS
+  - What happens: Not all disagreements matter equally. Each pair gets a
+    weight equal to the product of the two agents' confidence scores:
+        Weight = c_A * c_B
+    Matches add 0 penalty. Primary item mismatches add the full weight.
+    (Secondary discrepancies—same item, different damage—add 0.90 * weight.)
+    Then:
+        Divergence = (Sum of Conflict Penalties) / (Sum of All Pair Weights)
+  - Component: CrossModalVerifier.
+  - Example math:
+      * Text <-> Vision     : 0.90 * 0.85 = 0.7650  (MISMATCH -> penalty 0.7650)
+      * Text <-> Document   : 0.90 * 0.95 = 0.8550  (MATCH    -> penalty 0.0000)
+      * Text <-> Audio      : 0.90 * 0.80 = 0.7200  (MATCH    -> penalty 0.0000)
+      * Vision <-> Document : 0.85 * 0.95 = 0.8075  (MISMATCH -> penalty 0.8075)
+      * Vision <-> Audio    : 0.85 * 0.80 = 0.6800  (MISMATCH -> penalty 0.6800)
+      * Document <-> Audio  : 0.95 * 0.80 = 0.7600  (MATCH    -> penalty 0.0000)
+      Total Conflict Penalty = 0.7650 + 0.8075 + 0.6800 = 2.2525
+      Total Potential Weight = 4.5875
+      Divergence = 2.2525 / 4.5875 = 0.4910  (about 49.1% conflict!)
+
+STEP 9: THE DECISION ENGINE GENERATES A FINAL DECISION
+  - What happens: The engine compares the Divergence Score against thresholds
+    (0.20 and 0.35) and writes a clear explanation of the conflicts found.
+  - Component: DecisionEngine (decision_engine.py).
+  - Example: 0.4910 > 0.35, so the engine outputs ESCALATE_TO_HUMAN and explains
+    that VisionAgent (Denim Jeans, 85%) directly conflicts with TextAgent,
+    DocumentAgent, and AudioAgent (Leather Jacket).
+
+STEP 10: THE CAUSAL DAG SHOWS HOW THE SYSTEM REACHED THAT DECISION
+  - What happens: The lineage tracker constructs a graph of nodes and edges
+    linking the input order, all 4 agents, the verifier, the divergence score,
+    and the final decision.
+  - Component: LineageTracker (lineage.py).
+  - Example: Clicking the `Divergence Score: 0.491` node in the Causal DAG tab
+    shows the exact raw conflict weight, total weight, and formula used.
+
+STEP 11: THE FRONTEND DISPLAYS RESULTS AND EXPLANATIONS
+  - What happens: React updates the right-hand panel with agent output cards,
+    the 6-pair verification matrix, the divergence gauge bar, the decision
+    banner, and the interactive Causal DAG.
+  - Component: AgentDashboard.jsx & InspectionModal.jsx.
+  - Example: The user sees the red ESCALATE_TO_HUMAN banner, inspects any
+    agent's raw JSON, or switches to Light/Dark theme.
+
+STEP 12: THE MONITORING DASHBOARD TRACKS PERFORMANCE AND EXECUTION HISTORY
+  - What happens: App.jsx saves the completed run in browser `localStorage`
+    (up to 20 recent runs). The Monitoring Dashboard and Gemini Output Viewer
+    update automatically using real data from the backend.
+  - Component: MonitoringDashboard.jsx & GeminiOutputViewer.jsx.
+  - Example: A team member can click "View Gemini Outputs" to inspect the exact
+    prompt sent to Gemini and its raw JSON reply, or open "Monitoring
+    Dashboard" to see average confidence, latency, API success vs failure,
+    cross-agent conflicts, and the execution history trend.
+
+
+--------------------------------------------------------------------------------
+5. E-COMMERCE RELATIONSHIP AND OTHER APPLICATION DOMAINS
+--------------------------------------------------------------------------------
+
+WHY DID WE CHOOSE E-COMMERCE RETURN VERIFICATION?
+Everyone understands buying a jacket online, claiming it is damaged, and
+uploading a photo, invoice, and voice note. It makes cross-modal verification
+immediately obvious during demos and evaluations.
+
+HOW OUR DEMO CHECKS CONSISTENCY
+In the demo, four agents check the customer's written claim (Text), product
+photograph (Vision), purchase receipt (Document), and voice complaint (Audio)
+to see if they agree on the item and reported defect.
+
+WHY THE ARCHITECTURE IS NOT RESTRICTED TO E-COMMERCE
+Look at `BaseAgent`, `CrossModalVerifier`, and `DecisionEngine`: they work on
+generic dictionaries of extracted facts (`extracted_facts`) and a configurable
+`key_attribute`. You only need to swap the agents' prompts/inputs to apply the
+same verification pipeline to another industry.
+
+POTENTIAL APPLICATION AREAS
+(NOTE: The domains below are POTENTIAL future applications, NOT features
+already built into our current repository.)
+
+1. E-Commerce & Return Fraud Verification (Current Demo Scenario)
+   Compare customer text claim, return photo, invoice PDF, and voice note to
+   catch wrong-item returns or unsupported damage claims.
+
+2. Insurance Claim Verification
+   Compare written accident report (Text), car damage photos (Vision), repair
+   estimate/bill (Document), and recorded driver statement (Audio).
+
+3. Banking & Financial Document Verification
+   Check consistency across loan application form, salary slip PDF, bank
+   statement scan, and customer verification call transcript.
+
+4. Healthcare Document & Report Consistency Checks
+   Compare doctor's clinical notes, X-ray/scan findings, lab report PDF, and
+   recorded patient symptom summary to flag mismatches for physician review.
+
+5. Identity & Document Verification (KYC)
+   Cross-check typed user profile, selfie image, scanned ID card, and spoken
+   verification phrase to detect mismatched identities.
+
+6. News & Media Authenticity Checking
+   Compare article text, attached news photograph, official press release PDF,
+   and audio clip to spot altered or mismatched context.
+
+7. Industrial Quality Inspection
+   Compare operator inspection note, assembly-line camera photo, spec sheet
+   document, and machine sound recording to flag defective parts.
+
+8. Legal & Compliance Document Verification
+   Check agreement text, signed scanned pages, supporting annexures, and verbal
+   meeting recordings for conflicting terms or dates.
+
+
+--------------------------------------------------------------------------------
+6. LIMITATIONS OF OUR PROJECT
+--------------------------------------------------------------------------------
+
+We want to be honest about what our current system can and cannot do:
+
+  - Dependence on Gemini API Availability: Live AI mode relies on Google's cloud
+    servers. If the service is down, live inference cannot run.
+  - Rate Limits & Temporary 503 Errors: During real testing, free-tier API
+    keys can hit quota/rate limits or temporary "503 high demand" errors.
+    (Note: If `gemini-2.5-flash` returns 404 for newer keys, `ai_service.py`
+    falls back to `gemini-3.5-flash-lite`.)
+  - Internet Requirement for Live Mode: Cloud Gemini inference needs an active
+    internet connection. Without internet or a key, preset scenarios use local
+    deterministic fallback rather than real AI analysis.
+  - AI Can Still Be Wrong: Agents can still misclassify a blurry photo, misread
+    an invoice, or misinterpret ambiguous text.
+  - Confidence Scores Are Not Guarantees: A score like 0.94 is the model's
+    estimated certainty—it is NOT a mathematically proven probability that the
+    answer is correct.
+  - Input Quality Matters: Dark photos, noisy audio, cropped invoices, or vague
+    descriptions reduce reliability.
+  - Ambiguous & Incomplete Inputs: When evidence is partial, agents may return
+    "Unclear", and exact string comparison in CrossModalVerifier can treat
+    similar names (like "Shoes" vs "Running Shoes") as a mismatch.
+  - Processing Time & API Costs: Live multimodal calls take seconds (timeout
+    default is 30s) and heavy usage may incur API costs beyond free tiers.
+  - No Verified Ground-Truth Dataset Yet: Because we do not yet have a large
+    labeled dataset with human-verified answers, the dashboard correctly displays
+    Correctness as "Not verified" instead of inventing an accuracy percentage.
+  - Domain Customization Needed: Moving from e-commerce to healthcare or
+    banking requires custom prompts, schemas, thresholds, and domain tests.
+  - Privacy & Security Considerations: Uploading real personal documents or
+    photos sends them to an external cloud API (Gemini). Sensitive production
+    use would require encryption, consent, access control, and compliance rules.
+
+
+--------------------------------------------------------------------------------
+7. WHAT MAKES OUR PROJECT VALUABLE?
+--------------------------------------------------------------------------------
+
+  - Multiple Independent Perspectives: Four agents analyze the same claim
+    separately, reducing single-point-of-failure risk.
+  - Cross-Modal Verification: Text, image, document, and audio findings are
+    actively checked against one another instead of ignored.
+  - Automatic Contradiction Detection: Pairwise comparison catches even a
+    single disagreeing modality (like a wrong photo in a valid-looking claim).
+  - Confidence-Aware Decisions: Disagreements involving high-confidence agents
+    carry more weight than uncertain ones.
+  - Explainability Through Causal Lineage: The Causal DAG shows exactly how
+    each input and agent influenced the final outcome.
+  - Transparent Monitoring: The Gemini Output Viewer and Monitoring Dashboard
+    let teams inspect real prompts, raw responses, latency, API failures, and
+    reliability metrics.
+  - Flexible, Reusable Design: Adding a new agent or switching domains does not
+    require rewriting the verifier or decision engine.
+
+
+--------------------------------------------------------------------------------
+8. FUTURE SCOPE
+--------------------------------------------------------------------------------
+
+The items below are planned future improvements and are NOT yet implemented in
+the current version:
+
+  - Adding more specialized agents (e.g., Metadata/EXIF Agent, Geolocation
+    Agent, Video Agent, Historical Pattern Agent).
+  - Supporting additional AI models/providers (local open-source vision/LLM
+    models, multi-model ensembles) to reduce single-provider dependency.
+  - Semantic similarity matching in the Cross-Modal Verifier so "Running Shoes"
+    and "Shoes" are recognized as related rather than strict mismatches.
+  - Better hallucination detection and cross-checking techniques.
+  - Human review and feedback loop so reviewers can label whether a decision
+    was right or wrong, enabling real accuracy tracking.
+  - Benchmark evaluation using curated, ground-truth multi-modal datasets.
+  - Ready-made domain modules for insurance, banking, KYC, and healthcare.
+  - Production security: authentication, encrypted uploads, PII redaction, and
+    persistent server-side audit databases (replacing browser localStorage).
+  - Advanced reliability monitoring (calibration curves, drift alerts, cost
+    tracking per run).
+
+
+--------------------------------------------------------------------------------
+9. QUICK TEAM UNDERSTANDING
+--------------------------------------------------------------------------------
+
+EXPLAIN OUR PROJECT IN 30 SECONDS
+"Our project is a Domain-Agnostic Multi-Agent Verification Architecture.
+Instead of trusting one AI model, it runs four independent AI agents—Text,
+Vision, Document, and Audio—at the same time using Google's Gemini 3.5 Flash
+Lite API. A Cross-Modal Verifier compares all six pairs of agent outputs,
+calculates a confidence-weighted divergence score to measure disagreement, and
+routes the case through a Decision Engine to either Auto-Approve, Recheck, or
+Escalate to a Human. It also shows a Causal DAG explaining why the decision was
+made, plus a Monitoring Dashboard and Gemini Output Viewer. We demonstrate it
+using e-commerce return verification, but the same architecture can work in
+insurance, banking, healthcare, and other domains."
+
+QUICK CHEAT SHEET
+  - Project in one sentence:
+    A multi-agent system that verifies whether text, image, document, and audio
+    evidence agree before making an explainable decision.
+  - Main problem:
+    A single AI model can hallucinate, miss contradictions across inputs, be
+    confidently wrong, and fail to explain its decision.
+  - Main solution:
+    Four independent agents + 6 pairwise cross-modal checks + confidence-
+    weighted divergence + threshold decision engine + Causal DAG + monitoring.
+  - Main technologies:
+    Python, FastAPI, Pydantic, AsyncIO, Google Gemini API (gemini-3.5-flash-lite),
+    Pillow, React 19, Vite, Lucide Icons, Pytest.
+  - Four AI agents & roles:
+    * Text Agent     -> Analyzes written claim & reason
+    * Vision Agent   -> Analyzes real uploaded product image & visible damage
+    * Document Agent -> Checks invoice/receipt details & order match
+    * Audio Agent    -> Analyzes voice note claim & tone
+  - Final output:
+    AUTO_APPROVE, SECONDARY_RECHECK, or ESCALATE_TO_HUMAN, with divergence
+    score, explanation, Causal DAG, Gemini traces, and monitoring charts.
+  - Why it is domain-agnostic:
+    The verifier and decision engine compare generic extracted facts, so the
+    domain can be changed without redesigning the core verification logic.
+
+
+--------------------------------------------------------------------------------
+10. IMPORTANT TECHNICAL TERMS IN SIMPLE ENGLISH
+--------------------------------------------------------------------------------
+
+- AI Agent
+  A focused software component that receives a specific input, uses AI or rules
+  to analyze it, and returns a structured answer with a confidence score.
+
+- Multimodal AI
+  AI that can understand more than one type of data—such as text, images,
+  documents (PDFs), and audio—instead of text only.
+
+- Gemini API
+  Google's cloud service (used here with `gemini-3.5-flash-lite` via the
+  `google-genai` SDK) that powers our four agents' live reasoning.
+
+- Cross-Modal Verification
+  Checking whether conclusions extracted from different types of inputs (for
+  example, a written claim vs a photograph vs an invoice) agree with each other.
+
+- Pairwise Comparison
+  Comparing two items at a time across every unique pair. With 4 agents, there
+  are C(4, 2) = 6 unique pairs.
+
+- Confidence Score
+  A number from 0.0 (0%) to 1.0 (100%) showing how certain an agent says it is
+  about its finding. It does not guarantee the answer is actually right.
+
+- Divergence
+  A score from 0.0 (complete agreement) to 1.0 (complete disagreement) that
+  measures how strongly the agents contradict each other, weighted by their
+  confidence scores.
+
+- Decision Engine
+  The rule-based component that reads the Divergence Score and chooses the
+  final action: AUTO_APPROVE, SECONDARY_RECHECK, or ESCALATE_TO_HUMAN.
+
+- Causal DAG (Directed Acyclic Graph)
+  A one-way flowchart without loops that visually traces how inputs flowed
+  through each agent, the verifier, and the divergence calculation to reach the
+  final decision.
+
+- Hallucination
+  When an AI confidently invents or reports something that is false or not
+  actually present in the input (like claiming damage on a clean photo).
+
+- Domain-Agnostic Architecture
+  A system design whose core logic is not tied to one industry—so the same
+  verification engine can be adapted from e-commerce to insurance, banking, or
+  healthcare.
+
+- Ground Truth
+  The real, verified correct answer (usually confirmed by a human or trusted
+  record) used to measure an AI system's true accuracy.
+
+================================================================================
+  END OF PROJECT_EXPLANATION.txt
+================================================================================
