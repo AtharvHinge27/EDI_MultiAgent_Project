@@ -1,0 +1,190 @@
+================================================================================
+  DOMAIN-AGNOSTIC MULTI-AGENT VERIFICATION ARCHITECTURE
+  COMPLETE TECH STACK & FILE-BY-FILE TECHNOLOGY MAPPING
+================================================================================
+
+1. PROGRAMMING LANGUAGES
+--------------------------------------------------------------------------------
+- Python (3.10+ / 3.11)
+    Used for: Backend API server, all 4 AI agents, Gemini integration,
+              cross-modal verifier, decision engine, causal DAG lineage,
+              and automated tests.
+    Files:    backend/**/*.py, tests/*.py
+
+- JavaScript (ES Modules, JSX)
+    Used for: Frontend web UI, state management, file uploads, charts,
+              execution history, Light/Dark theme, and API calls.
+    Files:    frontend/src/**/*.jsx, frontend/vite.config.js
+
+- HTML5 & CSS3 (CSS Variables, Flexbox, Grid, Glassmorphism)
+    Used for: Page shell, responsive 50/50 split layout, Dark & Light themes,
+              animations, tables, bars, and modals.
+    Files:    frontend/index.html, frontend/src/index.css, frontend/src/App.css
+
+- Windows Batch Script (.bat, CRLF)
+    Used for: One-click local startup and shutdown launchers on Windows.
+    Files:    START_PROJECT.bat, STOP_PROJECT.bat
+
+
+2. AI & MULTIMODAL INTELLIGENCE
+--------------------------------------------------------------------------------
+- Google Gemini API (`gemini-3.5-flash-lite`) via `google-genai` SDK (>=1.0.0)
+    Used for:
+      * Multimodal Vision Analysis (image bytes via types.Part.from_bytes,
+        product identification, visible damage detection, structured JSON)
+      * Text NLP Extraction (return claim parsing, sentiment, defect summary)
+      * Document OCR Reasoning (PDF / JPG / PNG invoice verification)
+      * Audio Analysis (voice note claim extraction & tone)
+      * Real request/response trace capture (gemini_trace)
+    Files:
+      * backend/agents/ai_service.py      (client, timeout, JSON mode, fallback)
+      * backend/agents/vision_agent.py    (VisionAgent wrapper & error handling)
+      * backend/agents/text_agent.py      (TextAgent wrapper)
+      * backend/agents/document_agent.py  (DocumentAgent wrapper)
+      * backend/agents/audio_agent.py     (AudioAgent wrapper)
+      * backend/requirements.txt          (dependency declaration)
+
+- Pillow / PIL (>=10.0.0)
+    Used for: Decoding & validating real uploaded image bytes (JPEG, PNG, WEBP),
+              detecting true MIME type, and rejecting corrupted/unsupported files.
+    Files:    backend/agents/ai_service.py, backend/requirements.txt
+
+
+3. BACKEND TECHNOLOGIES
+--------------------------------------------------------------------------------
+- FastAPI (>=0.110.0)
+    Used for: REST API framework, route definitions, CORS middleware,
+              automatic OpenAPI/Swagger docs (/docs).
+    Files:
+      * backend/main.py        (FastAPI app instance, CORS, router mount)
+      * backend/api/routes.py  (/api/health, /api/set-api-key,
+                                /api/scenarios, /api/verify-return)
+      * backend/requirements.txt
+
+- Uvicorn (>=0.28.0)
+    Used for: ASGI server running FastAPI locally on http://localhost:8000.
+    Files:    backend/main.py, START_PROJECT.bat, backend/requirements.txt
+
+- Pydantic (>=2.6.0)
+    Used for: Strict request/response validation and typed schemas
+              (ClaimSubmissionRequest, AgentOutput incl. gemini_trace,
+              PairwiseComparison, VerificationResult, DecisionResult,
+              DAGNode, DAGEdge, LineageGraph, PipelineResponse).
+    Files:    backend/models/schemas.py, backend/api/routes.py
+
+- Python `asyncio` (Standard Library)
+    Used for: Parallel execution of Text, Vision, Document, and Audio agents
+              via asyncio.gather(), and configurable async timeouts via
+              asyncio.wait_for() + asyncio.to_thread().
+    Files:
+      * backend/api/routes.py
+      * backend/agents/ai_service.py
+      * backend/agents/text_agent.py
+      * backend/agents/vision_agent.py
+      * backend/agents/document_agent.py
+      * backend/agents/audio_agent.py
+
+- Python `abc`, `time`, `itertools`, `collections`, `base64`, `io`, `re`, `json`
+    Used for:
+      * Abstract BaseAgent interface & execution timing
+        -> backend/agents/base_agent.py
+      * C(N, 2) = 6 pairwise cross-modal comparisons & divergence formula
+        -> backend/verifier/cross_modal_verifier.py
+      * Confidence-weighted decision thresholds & dynamic explanations
+        -> backend/decision/decision_engine.py
+      * Causal Lineage Directed Acyclic Graph (DAG) construction
+        -> backend/logging/lineage.py
+      * Base64 decoding & robust JSON response extraction
+        -> backend/agents/ai_service.py
+
+- python-dotenv (>=1.0.0)
+    Used for: Loading GEMINI_API_KEY, GEMINI_MODEL, GEMINI_MODEL_DISPLAY,
+              and GEMINI_TIMEOUT_SECONDS from backend/.env (never exposed
+              in frontend code or committed to Git).
+    Files:    backend/agents/ai_service.py, backend/.env.example,
+              backend/requirements.txt, .gitignore
+
+
+4. FRONTEND TECHNOLOGIES
+--------------------------------------------------------------------------------
+- React 19 (`react` ^19.2.8, `react-dom` ^19.2.8)
+    Used for: Component-based UI, hooks (useState, useEffect), split-screen
+              portal + AI engine dashboard, theme toggle, localStorage history.
+    Files:
+      * frontend/src/main.jsx
+      * frontend/src/App.jsx
+      * frontend/src/components/EcommerceLeft.jsx
+      * frontend/src/components/AgentDashboard.jsx
+      * frontend/src/components/GeminiOutputViewer.jsx
+      * frontend/src/components/MonitoringDashboard.jsx
+      * frontend/src/components/InspectionModal.jsx
+
+- Vite (`vite` ^8.3.0, `@vitejs/plugin-react` ^6.1.1)
+    Used for: Local dev server (http://localhost:5173), HMR, production build.
+    Files:    frontend/vite.config.js, frontend/package.json
+
+- Lucide React (`lucide-react` ^1.47.0)
+    Used for: Crisp SVG UI icons across header, cards, charts, modals,
+              upload buttons, and Light/Dark theme toggle.
+    Files:
+      * frontend/src/App.jsx
+      * frontend/src/components/EcommerceLeft.jsx
+      * frontend/src/components/AgentDashboard.jsx
+      * frontend/src/components/GeminiOutputViewer.jsx
+      * frontend/src/components/MonitoringDashboard.jsx
+
+- Browser Web APIs (`fetch`, `FileReader`, `localStorage`)
+    Used for:
+      * Calling FastAPI endpoints on http://localhost:8000
+        -> frontend/src/App.jsx
+      * Reading uploaded images/invoices/audio as base64 data URLs + previews
+        -> frontend/src/components/EcommerceLeft.jsx
+      * Persisting theme preference (`edi_theme`) & execution history
+        (`edi_execution_history`) locally
+        -> frontend/src/App.jsx,
+           frontend/src/components/MonitoringDashboard.jsx,
+           frontend/src/components/GeminiOutputViewer.jsx
+
+- Oxlint (`oxlint` ^1.81.0)
+    Used for: Fast JavaScript/JSX linting.
+    Files:    frontend/package.json, frontend/.oxlintrc.json
+
+
+5. TESTING & QUALITY ASSURANCE
+--------------------------------------------------------------------------------
+- Pytest (`pytest` >=8.0.0) & Pytest-Asyncio (`pytest-asyncio` >=0.23.0)
+    Used for: Async parallel agent tests, cross-modal divergence math tests,
+              decision engine tests, DAG lineage tests, image validation tests,
+              and Gemini fallback/error-handling tests (TEST 1 - TEST 6).
+    Files:    tests/test_pipeline.py, tests/test_vision_gemini.py,
+              backend/requirements.txt
+
+- HTTPX (`httpx` >=0.27.0) & FastAPI TestClient
+    Used for: API endpoint verification (/api/health, /api/verify-return).
+    Files:    backend/requirements.txt
+
+
+6. VERSION CONTROL, SECURITY & LOCAL TOOLING
+--------------------------------------------------------------------------------
+- Git & GitHub
+    Used for: Source control, branching (`main`), and remote repository hosting.
+    Files:    .gitignore (excludes .env, *.env, node_modules, dist,
+                          __pycache__, .pytest_cache, virtual environments)
+
+- One-Click Windows Launchers
+    Used for: Dependency checks, port checks (8000 / 5173), launching backend
+              & frontend locally, waiting for port 5173, opening browser, and
+              safely stopping both services.
+    Files:    START_PROJECT.bat, STOP_PROJECT.bat
+
+
+7. FONTS & DESIGN SYSTEM
+--------------------------------------------------------------------------------
+- Google Fonts (`Plus Jakarta Sans`, `JetBrains Mono`)
+    Used for: UI typography and monospace JSON / code / trace display.
+    Files:    frontend/src/index.css
+
+- CSS Custom Properties (`:root` and `[data-theme="light"]`)
+    Used for: Dark and Light theme color tokens, borders, and surfaces.
+    Files:    frontend/src/index.css, frontend/src/App.css
+================================================================================
