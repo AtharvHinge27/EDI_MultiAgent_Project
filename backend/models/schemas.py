@@ -37,6 +37,10 @@ class AgentOutput(BaseModel):
     summary: str
     model: str = Field(default="Local Deterministic Fallback", description="Actual model name used for inference")
     mode: str = Field(default="FALLBACK", description="Inference mode: 'LIVE API' or 'FALLBACK'")
+    gemini_trace: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Actual Gemini API request/response trace for monitoring and inspection"
+    )
 
 
 class PairwiseComparison(BaseModel):

@@ -14,24 +14,103 @@ import {
   Mic, 
   Type,
   ExternalLink,
-  ChevronRight
+  ChevronRight,
+  Terminal,
+  BarChart3
 } from 'lucide-react';
+import GeminiOutputViewer from './GeminiOutputViewer';
+import MonitoringDashboard from './MonitoringDashboard';
 
 export default function AgentDashboard({ 
   pipelineData, 
+  executionHistory = [],
+  onClearHistory,
   isLoading, 
   onInspectNode,
   onInspectJSON 
 }) {
-  const [activeTab, setActiveTab] = useState('pipeline'); // 'pipeline' | 'dag'
+  const [activeTab, setActiveTab] = useState('pipeline'); // 'pipeline' | 'dag' | 'gemini' | 'monitoring'
 
-  // If no execution yet
+  const renderTabBar = () => (
+    <div style={{ display: 'flex', background: 'var(--bg-subtle)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)', flexWrap: 'wrap', gap: '3px' }}>
+      <button
+        type="button"
+        className="scenario-btn"
+        style={{
+          padding: '4px 10px',
+          fontSize: '0.7rem',
+          background: activeTab === 'pipeline' ? '#6366f1' : 'transparent',
+          color: activeTab === 'pipeline' ? '#fff' : 'var(--text-secondary)'
+        }}
+        onClick={() => setActiveTab('pipeline')}
+      >
+        Pipeline Flow
+      </button>
+      <button
+        type="button"
+        className="scenario-btn"
+        style={{
+          padding: '4px 10px',
+          fontSize: '0.7rem',
+          background: activeTab === 'dag' ? '#6366f1' : 'transparent',
+          color: activeTab === 'dag' ? '#fff' : 'var(--text-secondary)'
+        }}
+        onClick={() => setActiveTab('dag')}
+      >
+        Causal DAG
+      </button>
+      <button
+        type="button"
+        className="scenario-btn"
+        style={{
+          padding: '4px 10px',
+          fontSize: '0.7rem',
+          background: activeTab === 'gemini' ? '#a855f7' : 'transparent',
+          color: activeTab === 'gemini' ? '#fff' : 'var(--text-secondary)'
+        }}
+        onClick={() => setActiveTab('gemini')}
+      >
+        <Terminal size={12} />
+        View Gemini Outputs
+      </button>
+      <button
+        type="button"
+        className="scenario-btn"
+        style={{
+          padding: '4px 10px',
+          fontSize: '0.7rem',
+          background: activeTab === 'monitoring' ? '#10b981' : 'transparent',
+          color: activeTab === 'monitoring' ? '#fff' : 'var(--text-secondary)'
+        }}
+        onClick={() => setActiveTab('monitoring')}
+      >
+        <BarChart3 size={12} />
+        Monitoring Dashboard
+      </button>
+    </div>
+  );
+
+  // If no execution yet (but still allow viewing Monitoring / Gemini Outputs if history exists)
   if (!pipelineData && !isLoading) {
     return (
       <div className="engine-container">
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '-6px' }}>
+          {renderTabBar()}
+        </div>
+
+        {activeTab === 'gemini' ? (
+          <GeminiOutputViewer pipelineData={null} executionHistory={executionHistory} />
+        ) : activeTab === 'monitoring' ? (
+          <MonitoringDashboard
+            pipelineData={null}
+            executionHistory={executionHistory}
+            onClearHistory={onClearHistory}
+            onInspectJSON={onInspectJSON}
+          />
+        ) : (
         <div className="empty-engine-state">
           <Cpu size={48} color="#6366f1" style={{ marginBottom: '16px', opacity: 0.8 }} />
-          <h3 style={{ color: '#fff', fontSize: '1.1rem', marginBottom: '8px' }}>
+          <h3 style={{ color: 'var(--text-primary)', fontSize: '1.1rem', marginBottom: '8px' }}>
             Domain-Agnostic Multi-Agent Orchestrator Ready
           </h3>
           <p style={{ maxWidth: '440px', fontSize: '0.82rem', lineHeight: '1.5', color: 'var(--text-secondary)' }}>
@@ -51,6 +130,7 @@ export default function AgentDashboard({
             </span>
           </div>
         </div>
+        )}
       </div>
     );
   }
@@ -61,7 +141,7 @@ export default function AgentDashboard({
       <div className="engine-container">
         <div className="empty-engine-state" style={{ borderColor: '#6366f1' }}>
           <div className="loading-spinner" style={{ width: '40px', height: '40px', borderWidth: '3px', marginBottom: '16px' }} />
-          <h3 style={{ color: '#fff', fontSize: '1.05rem', marginBottom: '6px' }}>
+          <h3 style={{ color: 'var(--text-primary)', fontSize: '1.05rem', marginBottom: '6px' }}>
             Executing Multi-Agent Pipeline...
           </h3>
           <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
@@ -105,36 +185,20 @@ export default function AgentDashboard({
           </span>
         </div>
 
-        {/* View Switcher: Full Pipeline View vs Causal DAG View */}
-        <div style={{ display: 'flex', background: 'rgba(255, 255, 255, 0.05)', padding: '2px', borderRadius: '6px' }}>
-          <button
-            className="scenario-btn"
-            style={{ 
-              padding: '4px 10px', 
-              fontSize: '0.7rem',
-              background: activeTab === 'pipeline' ? '#6366f1' : 'transparent',
-              color: activeTab === 'pipeline' ? '#fff' : 'var(--text-secondary)'
-            }}
-            onClick={() => setActiveTab('pipeline')}
-          >
-            Pipeline Flow
-          </button>
-          <button
-            className="scenario-btn"
-            style={{ 
-              padding: '4px 10px', 
-              fontSize: '0.7rem',
-              background: activeTab === 'dag' ? '#6366f1' : 'transparent',
-              color: activeTab === 'dag' ? '#fff' : 'var(--text-secondary)'
-            }}
-            onClick={() => setActiveTab('dag')}
-          >
-            Causal DAG
-          </button>
-        </div>
+        {/* View Switcher */}
+        {renderTabBar()}
       </div>
 
-      {activeTab === 'pipeline' ? (
+      {activeTab === 'gemini' ? (
+        <GeminiOutputViewer pipelineData={pipelineData} executionHistory={executionHistory} />
+      ) : activeTab === 'monitoring' ? (
+        <MonitoringDashboard
+          pipelineData={pipelineData}
+          executionHistory={executionHistory}
+          onClearHistory={onClearHistory}
+          onInspectJSON={onInspectJSON}
+        />
+      ) : activeTab === 'pipeline' ? (
         <>
           {/* STAGE 1: FOUR INDEPENDENT AGENTS (PARALLEL EXECUTION) */}
           <div className="stage-section">
@@ -234,9 +298,9 @@ export default function AgentDashboard({
                   className={`pairwise-card ${pair.is_match ? 'is-match' : 'is-mismatch'}`}
                 >
                   <div className="pair-agents">
-                    <span style={{ color: '#fff' }}>{pair.agent_a}</span>
+                    <span style={{ color: 'var(--text-primary)' }}>{pair.agent_a}</span>
                     <span style={{ color: 'var(--text-muted)' }}>↔</span>
-                    <span style={{ color: '#fff' }}>{pair.agent_b}</span>
+                    <span style={{ color: 'var(--text-primary)' }}>{pair.agent_b}</span>
                   </div>
 
                   <div className="pair-values">
@@ -307,8 +371,8 @@ export default function AgentDashboard({
                 </div>
 
                 <div style={{ textAlign: 'right', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                  <div>Conflict Weight: <strong style={{ color: '#fff' }}>{verification.raw_conflict_weight.toFixed(3)}</strong></div>
-                  <div>Total Potential: <strong style={{ color: '#fff' }}>{verification.total_potential_weight.toFixed(3)}</strong></div>
+                  <div>Conflict Weight: <strong style={{ color: 'var(--text-primary)' }}>{verification.raw_conflict_weight.toFixed(3)}</strong></div>
+                  <div>Total Potential: <strong style={{ color: 'var(--text-primary)' }}>{verification.total_potential_weight.toFixed(3)}</strong></div>
                 </div>
               </div>
 

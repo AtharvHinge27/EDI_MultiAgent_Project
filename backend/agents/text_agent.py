@@ -26,7 +26,14 @@ class TextAgent(BaseAgent):
         if is_live_ai_available():
             real_result = await run_gemini_text_agent(description, reason, requested_item)
 
-        if real_result and "item_name" in real_result:
+        input_snapshot = {
+            "claimed_item": requested_item,
+            "return_reason": reason,
+            "customer_description": description,
+        }
+        trace_info = real_result.get("_trace") if isinstance(real_result, dict) else None
+
+        if real_result and "error" not in real_result and "item_name" in real_result:
             model_name = get_gemini_model_display_name()
             mode_name = "LIVE API"
             extracted_facts = {
@@ -40,6 +47,14 @@ class TextAgent(BaseAgent):
             }
             confidence = float(real_result.get("confidence", 0.92))
             summary = real_result.get("summary", f"{model_name} identified '{extracted_facts['item_name']}' from claim.")
+            gemini_trace = {
+                "input_data": input_snapshot,
+                "prompt": trace_info.get("prompt") if trace_info else None,
+                "raw_response": trace_info.get("raw_response") if trace_info else None,
+                "api_status": "Success",
+                "error_details": None,
+                "model_used": trace_info.get("model_used") if trace_info else model_name,
+            }
         else:
             model_name = "Local Deterministic Fallback"
             mode_name = "FALLBACK"
@@ -56,6 +71,18 @@ class TextAgent(BaseAgent):
                 "ai_model": model_name
             }
             summary = f"Text analysis confirmed customer claim for '{requested_item}' stating damage: '{extracted_damage}'."
+            err_detail = (
+                trace_info.get("error_details") if trace_info else
+                (real_result.get("error") if isinstance(real_result, dict) else "GEMINI_API_KEY not configured; used Local Deterministic Fallback.")
+            )
+            gemini_trace = {
+                "input_data": input_snapshot,
+                "prompt": trace_info.get("prompt") if trace_info else None,
+                "raw_response": trace_info.get("raw_response") if trace_info else None,
+                "api_status": "Fallback",
+                "error_details": err_detail,
+                "model_used": trace_info.get("model_used") if trace_info else model_name,
+            }
 
         return AgentOutput(
             agent_id=self.agent_id,
@@ -67,5 +94,6 @@ class TextAgent(BaseAgent):
             execution_time_ms=0.0,
             summary=summary,
             model=model_name,
-            mode=mode_name
+            mode=mode_name,
+            gemini_trace=gemini_trace
         )

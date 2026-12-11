@@ -35,9 +35,9 @@ async def health_check():
         "demonstration_domain": "E-Commerce Return/Exchange Fraud Detection",
         "supported_modalities": ["text", "vision", "document", "audio"],
         "gemini_model": gemini_model,
-        "ai_engine": f"{gemini_model} (Live AI Active)" if has_live else "Local Deterministic Fallback",
+        "ai_engine": f"{gemini_model} (API Key Configured)" if has_live else "Local Deterministic Fallback",
         "live_ai_active": has_live,
-        "mode": "LIVE API" if has_live else "FALLBACK"
+        "mode": "CONFIGURED" if has_live else "FALLBACK"
     }
 
 
@@ -51,8 +51,8 @@ async def set_gemini_key(payload: APIKeyPayload):
         "success": True,
         "live_ai_active": has_live,
         "gemini_model": gemini_model,
-        "engine": f"{gemini_model} (Live AI Active)" if has_live else "Local Deterministic Fallback",
-        "mode": "LIVE API" if has_live else "FALLBACK"
+        "engine": f"{gemini_model} (API Key Configured)" if has_live else "Local Deterministic Fallback",
+        "mode": "CONFIGURED" if has_live else "FALLBACK"
     }
 
 

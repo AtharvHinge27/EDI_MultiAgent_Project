@@ -30,7 +30,15 @@ class AudioAgent(BaseAgent):
                 audio_base64=audio_base64
             )
 
-        if gemini_result:
+        input_snapshot = {
+            "expected_item": expected_item,
+            "audio_filename": audio_filename,
+            "has_uploaded_audio": bool(audio_base64),
+            "customer_description": customer_description,
+        }
+        trace_info = gemini_result.get("_trace") if isinstance(gemini_result, dict) else None
+
+        if gemini_result and "error" not in gemini_result and "item_name" in gemini_result:
             model_name = get_gemini_model_display_name()
             mode_name = "LIVE API"
             extracted_facts = {
@@ -45,6 +53,15 @@ class AudioAgent(BaseAgent):
             }
             confidence = float(gemini_result.get("confidence", 0.88))
             summary = gemini_result.get("summary", f"{model_name} transcribed customer voice claim on '{extracted_facts['item_name']}'.")
+            gemini_trace = {
+                "input_data": input_snapshot,
+                "prompt": trace_info.get("prompt") if trace_info else None,
+                "raw_response": trace_info.get("raw_response") if trace_info else None,
+                "api_status": "Success",
+                "error_details": None,
+                "model_used": trace_info.get("model_used") if trace_info else model_name,
+                "media_attached": trace_info.get("media_attached") if trace_info else None,
+            }
         else:
             model_name = "Local Deterministic Fallback"
             mode_name = "FALLBACK"
@@ -61,6 +78,19 @@ class AudioAgent(BaseAgent):
             }
             confidence = 0.80
             summary = f"Voice note transcribed: Customer spoke clearly about defect on '{expected_item}'."
+            err_detail = (
+                trace_info.get("error_details") if trace_info else
+                (gemini_result.get("error") if isinstance(gemini_result, dict) else "GEMINI_API_KEY not configured; used Local Deterministic Fallback.")
+            )
+            gemini_trace = {
+                "input_data": input_snapshot,
+                "prompt": trace_info.get("prompt") if trace_info else None,
+                "raw_response": trace_info.get("raw_response") if trace_info else None,
+                "api_status": "Fallback",
+                "error_details": err_detail,
+                "model_used": trace_info.get("model_used") if trace_info else model_name,
+                "media_attached": trace_info.get("media_attached") if trace_info else None,
+            }
 
         return AgentOutput(
             agent_id=self.agent_id,
@@ -72,5 +102,6 @@ class AudioAgent(BaseAgent):
             execution_time_ms=0.0,
             summary=summary,
             model=model_name,
-            mode=mode_name
+            mode=mode_name,
+            gemini_trace=gemini_trace
         )

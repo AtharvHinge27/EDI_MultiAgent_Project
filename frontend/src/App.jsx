@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Boxes, 
-  Cpu, 
-  Sparkles, 
-  RefreshCw, 
-  Activity, 
+import {
+  Boxes,
+  Cpu,
+  Sparkles,
+  RefreshCw,
+  Activity,
   ShieldAlert,
-  Server
+  Server,
+  Sun,
+  Moon
 } from 'lucide-react';
 import EcommerceLeft from './components/EcommerceLeft';
 import AgentDashboard from './components/AgentDashboard';
@@ -29,6 +31,24 @@ export default function App() {
   const [keySaveMsg, setKeySaveMsg] = useState(null);
   const [inspectModal, setInspectModal] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
+  const [theme, setTheme] = useState(() => localStorage.getItem('edi_theme') || 'dark');
+  const [executionHistory, setExecutionHistory] = useState(() => {
+    try {
+      const saved = localStorage.getItem('edi_execution_history');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('edi_theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
 
   // Check backend health & fetch scenario metadata on mount
   useEffect(() => {
@@ -116,6 +136,19 @@ export default function App() {
 
       const result = await response.json();
       setPipelineData(result);
+      setExecutionHistory((prev) => {
+        const next = [result, ...prev.filter((r) => r.transaction_id !== result.transaction_id)].slice(0, 20);
+        try {
+          localStorage.setItem('edi_execution_history', JSON.stringify(next));
+        } catch {
+          // Ignore storage quota errors
+        }
+        return next;
+      });
+      const visionAgent = result?.agents_output?.find(a => a.modality === 'vision');
+      if (visionAgent && (visionAgent.status === 'ERROR' || visionAgent.extracted_facts?.error)) {
+        setErrorMsg(visionAgent.extracted_facts?.error || visionAgent.summary || 'Vision analysis failed.');
+      }
     } catch (err) {
       console.error('API Error:', err);
       setErrorMsg(`Backend connection error: ${err.message}. Ensure FastAPI backend is running on port 8000.`);
@@ -124,10 +157,18 @@ export default function App() {
     }
   };
 
+  const handleClearHistory = () => {
+    setExecutionHistory([]);
+    localStorage.removeItem('edi_execution_history');
+  };
+
   const handleInspectJSON = (agentName, agentData) => {
+    const subtitle = agentData?.modality
+      ? `Modality: ${agentData.modality.toUpperCase()} • Confidence: ${(agentData.confidence * 100).toFixed(0)}%`
+      : `Transaction: ${agentData?.transaction_id || 'Execution Payload'}`;
     setInspectModal({
       title: `${agentName} Raw Output Schema`,
-      subtitle: `Modality: ${agentData.modality.toUpperCase()} • Confidence: ${(agentData.confidence * 100).toFixed(0)}%`,
+      subtitle,
       data: agentData
     });
   };
@@ -155,9 +196,13 @@ export default function App() {
     ? (pipelineData.overall_model || pipelineData.agents_output[0]?.model || (isActualLive ? geminiModelName : 'Local Deterministic Fallback'))
     : (isLiveAI ? geminiModelName : 'Local Deterministic Fallback');
 
-  const topBadgeText = isActualLive
-    ? `${currentDisplayModel} (Live AI Active)`
-    : 'Model: Local Deterministic Fallback (Mode: FALLBACK)';
+  const topBadgeText = hasPipelineRun
+    ? (isActualLive
+      ? `${currentDisplayModel} (Live AI Active)`
+      : 'Model: Local Deterministic Fallback (Mode: FALLBACK)')
+    : (isLiveAI
+      ? `${geminiModelName} (Key Configured)`
+      : 'Model: Local Deterministic Fallback (Mode: FALLBACK)');
 
   return (
     <div className="app-container">
@@ -179,7 +224,7 @@ export default function App() {
 
         <div className="header-actions">
           {/* Active AI Engine Badge */}
-          <div 
+          <div
             className="glow-pill"
             style={{
               background: isActualLive ? 'rgba(168, 85, 247, 0.15)' : 'rgba(255, 255, 255, 0.05)',
@@ -195,9 +240,9 @@ export default function App() {
           </div>
 
           {/* Backend Health Badge */}
-          <div 
-            className="glow-pill" 
-            style={{ 
+          <div
+            className="glow-pill"
+            style={{
               background: backendHealthy ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
               color: backendHealthy ? '#10b981' : '#ef4444',
               border: `1px solid ${backendHealthy ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`
@@ -207,13 +252,24 @@ export default function App() {
             {backendHealthy ? 'FastAPI Online (:8000)' : 'Connecting to Backend...'}
           </div>
 
-          <button 
-            type="button" 
+          <button
+            type="button"
             className="scenario-btn"
             onClick={checkHealth}
             title="Refresh backend status"
           >
             <RefreshCw size={13} />
+          </button>
+
+          <button
+            type="button"
+            className="scenario-btn theme-toggle-btn"
+            onClick={toggleTheme}
+            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
+            aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
+          >
+            {theme === 'dark' ? <Sun size={14} color="#f59e0b" /> : <Moon size={14} color="#6366f1" />}
+            {theme === 'dark' ? 'Light' : 'Dark'}
           </button>
         </div>
       </header>
@@ -224,7 +280,7 @@ export default function App() {
           background: 'rgba(239, 68, 68, 0.15)',
           borderBottom: '1px solid rgba(239, 68, 68, 0.3)',
           padding: '8px 24px',
-          color: '#f87171',
+          color: '#ef4444',
           fontSize: '0.8rem',
           display: 'flex',
           alignItems: 'center',
@@ -254,7 +310,7 @@ export default function App() {
             </span>
           </div>
 
-          <EcommerceLeft 
+          <EcommerceLeft
             onSubmitClaim={handleSubmitClaim}
             isLoading={isLoading}
             activeScenario={activeScenario}
@@ -280,8 +336,10 @@ export default function App() {
             </span>
           </div>
 
-          <AgentDashboard 
+          <AgentDashboard
             pipelineData={pipelineData}
+            executionHistory={executionHistory}
+            onClearHistory={handleClearHistory}
             isLoading={isLoading}
             onInspectNode={handleInspectNode}
             onInspectJSON={handleInspectJSON}
@@ -290,7 +348,7 @@ export default function App() {
       </main>
 
       {/* Inspection Modal for JSON & DAG payloads */}
-      <InspectionModal 
+      <InspectionModal
         modalData={inspectModal}
         onClose={() => setInspectModal(null)}
       />
@@ -310,23 +368,23 @@ export default function App() {
             </div>
             <form onSubmit={handleSaveApiKey} className="modal-body" style={{ gap: '14px' }}>
               <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
-                Enter your free Google Gemini API key to activate live multimodal vision, audio, OCR, and text agents. 
+                Enter your free Google Gemini API key to activate live multimodal vision, audio, OCR, and text agents.
                 If left empty or offline, the system safely operates in <strong>Deterministic Fallback Mode</strong>.
               </p>
 
               <div className="form-group">
                 <label className="form-label">
                   <span>Gemini API Key</span>
-                  <a 
-                    href="https://aistudio.google.dev/app/apikey" 
-                    target="_blank" 
-                    rel="noreferrer" 
+                  <a
+                    href="https://aistudio.google.dev/app/apikey"
+                    target="_blank"
+                    rel="noreferrer"
                     style={{ color: '#6366f1', fontSize: '0.7rem' }}
                   >
                     Get Free Key ↗
                   </a>
                 </label>
-                <input 
+                <input
                   type="password"
                   className="form-select"
                   placeholder="AIzaSy..."

@@ -30,6 +30,9 @@ export default function EcommerceLeft({
   const [customImageBase64, setCustomImageBase64] = useState(null);
   const [customImagePreview, setCustomImagePreview] = useState(null);
   const [customImageName, setCustomImageName] = useState('Click to Browse Image');
+  const [customImageMimeType, setCustomImageMimeType] = useState('image/jpeg');
+  const [customImageSize, setCustomImageSize] = useState('JPEG / PNG / WEBP');
+  const [uploadError, setUploadError] = useState(null);
   
   const [customInvoiceName, setCustomInvoiceName] = useState('Click to Browse Invoice PDF');
   const [customInvoiceSize, setCustomInvoiceSize] = useState('PDF / Receipt Document');
@@ -41,6 +44,7 @@ export default function EcommerceLeft({
 
   // Sync form defaults when scenario changes
   useEffect(() => {
+    setUploadError(null);
     if (activeScenario === 'clean_match') {
       setCustomerText('The front metal zipper is broken and will not close. Requesting replacement.');
     } else if (activeScenario === 'subtle_discrepancy') {
@@ -52,18 +56,45 @@ export default function EcommerceLeft({
     }
   }, [activeScenario]);
 
+  const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+  const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+
   const handleFileSelect = (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setCustomImageName(file.name);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const base64 = event.target.result;
-        setCustomImageBase64(base64);
-        setCustomImagePreview(base64);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+
+    const fileType = (file.type || '').toLowerCase();
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    const validExt = ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
+
+    if (!ALLOWED_IMAGE_TYPES.includes(fileType) && !validExt) {
+      setUploadError('Unsupported image format. Please select a JPEG, JPG, PNG, or WEBP photograph.');
+      e.target.value = '';
+      return;
     }
+
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setUploadError(`Image is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Maximum allowed size is 10 MB.`);
+      e.target.value = '';
+      return;
+    }
+
+    setUploadError(null);
+    const normalizedMime = fileType === 'image/jpg' ? 'image/jpeg' : (fileType || (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg'));
+    setCustomImageName(file.name);
+    setCustomImageMimeType(normalizedMime);
+    setCustomImageSize(`${(file.size / 1024).toFixed(0)} KB • ${normalizedMime.split('/')[1].toUpperCase()}`);
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64 = event.target.result;
+      setCustomImageBase64(base64);
+      setCustomImagePreview(base64);
+    };
+    reader.onerror = () => {
+      setUploadError('Failed to read the selected image file.');
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleInvoiceSelect = (e) => {
@@ -95,6 +126,11 @@ export default function EcommerceLeft({
   const handleSubmit = (e) => {
     e.preventDefault();
     const isCustom = activeScenario === 'custom_upload';
+    if (isCustom && !customImageBase64) {
+      setUploadError('Please select a real photograph (JPEG, PNG, or WEBP) from your computer before submitting.');
+      return;
+    }
+    setUploadError(null);
     onSubmitClaim({
       order_id: isCustom ? 'OD-CUSTOM' : activeScenario === 'clean_match' ? 'OD-10482' : activeScenario === 'subtle_discrepancy' ? 'OD-55912' : 'OD-98241',
       item_name: isCustom ? customProductName : 'Leather Jacket',
@@ -105,6 +141,7 @@ export default function EcommerceLeft({
       customer_description: customerText,
       image_filename: isCustom ? customImageName : activeScenario === 'fraud_mismatch' ? 'denim_jeans_evidence.jpg' : 'leather_jacket_evidence.jpg',
       image_base64: isCustom ? customImageBase64 : null,
+      image_mime_type: isCustom ? customImageMimeType : 'image/jpeg',
       invoice_filename: isCustom ? customInvoiceName : 'invoice_OD98241.pdf',
       invoice_base64: isCustom ? customInvoiceBase64 : null,
       audio_filename: isCustom ? customAudioName : 'customer_voice_claim.wav',
@@ -220,7 +257,7 @@ export default function EcommerceLeft({
           )}
 
           <div className="customer-info-tag">
-            Customer: <strong style={{ color: '#fff' }}>Rahul Sharma</strong> (Verified Buyer)
+            Customer: <strong style={{ color: 'var(--text-primary)' }}>Rahul Sharma</strong> (Verified Buyer)
           </div>
         </div>
       </div>
@@ -243,7 +280,7 @@ export default function EcommerceLeft({
                 borderColor: returnType === 'Return' ? '#6366f1' : 'var(--border-subtle)',
                 borderWidth: '1px',
                 borderStyle: 'solid',
-                color: returnType === 'Return' ? '#fff' : 'var(--text-secondary)'
+                color: returnType === 'Return' ? 'var(--text-primary)' : 'var(--text-secondary)'
               }}
               onClick={() => setReturnType('Return')}
             >
@@ -258,7 +295,7 @@ export default function EcommerceLeft({
                 borderColor: returnType === 'Exchange' ? '#6366f1' : 'var(--border-subtle)',
                 borderWidth: '1px',
                 borderStyle: 'solid',
-                color: returnType === 'Exchange' ? '#fff' : 'var(--text-secondary)'
+                color: returnType === 'Exchange' ? 'var(--text-primary)' : 'var(--text-secondary)'
               }}
               onClick={() => setReturnType('Exchange')}
             >
@@ -390,7 +427,7 @@ export default function EcommerceLeft({
             <input 
               type="file" 
               id="custom-image-file-input" 
-              accept="image/*" 
+              accept="image/jpeg,image/jpg,image/png,image/webp" 
               style={{ display: 'none' }} 
               onChange={handleFileSelect} 
             />
@@ -406,20 +443,24 @@ export default function EcommerceLeft({
               }}
               title={activeScenario === 'custom_upload' ? 'Click to browse an image from your computer' : 'Image evidence'}
             >
-              <img 
-                src={
-                  activeScenario === 'custom_upload' 
-                    ? (customImagePreview || '/denim_jeans.jpg') 
-                    : (activeScenario === 'fraud_mismatch' ? '/denim_jeans.jpg' : '/leather_jacket.jpg')
-                } 
-                alt="Evidence Upload" 
-                className="evidence-preview-img"
-              />
-              <div className="evidence-name" style={{ maxWidth: '100px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {activeScenario === 'custom_upload' && !customImagePreview ? (
+                <UploadCloud size={26} className="evidence-icon" style={{ color: '#c084fc' }} />
+              ) : (
+                <img 
+                  src={
+                    activeScenario === 'custom_upload' 
+                      ? customImagePreview
+                      : (activeScenario === 'fraud_mismatch' ? '/denim_jeans.jpg' : '/leather_jacket.jpg')
+                  } 
+                  alt="Evidence Upload" 
+                  className="evidence-preview-img"
+                />
+              )}
+              <div className="evidence-name" style={{ maxWidth: '100px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={activeScenario === 'custom_upload' ? customImageName : ''}>
                 {activeScenario === 'custom_upload' ? customImageName : (activeScenario === 'fraud_mismatch' ? 'photo_upload.jpg' : 'damage_proof.jpg')}
               </div>
               <div className="evidence-sub">
-                {activeScenario === 'custom_upload' ? 'Click to Browse PC' : (activeScenario === 'fraud_mismatch' ? 'Uploaded Denim Jeans' : 'Leather Jacket Proof')}
+                {activeScenario === 'custom_upload' ? customImageSize : (activeScenario === 'fraud_mismatch' ? 'Uploaded Denim Jeans' : 'Leather Jacket Proof')}
               </div>
               <span style={{ 
                 fontSize: '0.62rem', 
@@ -511,6 +552,22 @@ export default function EcommerceLeft({
           </div>
         </div>
 
+        {uploadError && (
+          <div style={{
+            padding: '8px 12px',
+            borderRadius: '8px',
+            background: 'rgba(239, 68, 68, 0.14)',
+            border: '1px solid rgba(239, 68, 68, 0.4)',
+            color: '#ef4444',
+            fontSize: '0.78rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}>
+            <AlertTriangle size={15} color="#ef4444" style={{ flexShrink: 0 }} />
+            <span>{uploadError}</span>
+          </div>
+        )}
 
         {/* Submit Return Button */}
         <button 
@@ -522,7 +579,7 @@ export default function EcommerceLeft({
           {isLoading ? (
             <>
               <div className="loading-spinner" />
-              Executing Multi-Agent Engine...
+              {activeScenario === 'custom_upload' ? 'Analyzing Image with Gemini Vision...' : 'Executing Multi-Agent Engine...'}
             </>
           ) : (
             <>

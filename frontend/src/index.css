@@ -105,3 +105,151 @@ code, pre {
   font-weight: 600;
   letter-spacing: 0.02em;
 }
+
+/* Light Theme Support */
+[data-theme="light"] {
+  --bg-dark: #f3f6fb;
+  --bg-card: rgba(255, 255, 255, 0.92);
+  --bg-card-hover: rgba(248, 250, 252, 1);
+  --bg-subtle: rgba(15, 23, 42, 0.04);
+  --border-subtle: rgba(15, 23, 42, 0.12);
+  --border-active: rgba(99, 102, 241, 0.45);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+}
+
+[data-theme="light"] body {
+  background-color: var(--bg-dark);
+  color: var(--text-primary);
+  background-image:
+    radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.08) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.06) 0px, transparent 50%);
+}
+
+[data-theme="light"] .top-header {
+  background: rgba(255, 255, 255, 0.9);
+  border-bottom-color: var(--border-subtle);
+}
+
+[data-theme="light"] .brand-title,
+[data-theme="light"] .pane-title,
+[data-theme="light"] .product-name,
+[data-theme="light"] .agent-name,
+[data-theme="light"] .decision-title,
+[data-theme="light"] .modal-title,
+[data-theme="light"] .dag-node-title,
+[data-theme="light"] .evidence-name,
+[data-theme="light"] .stage-title,
+[data-theme="light"] .fact-val,
+[data-theme="light"] .pair-agents,
+[data-theme="light"] .val-tag,
+[data-theme="light"] .explanation-card,
+[data-theme="light"] .dag-node,
+[data-theme="light"] .dag-node:hover,
+[data-theme="light"] .modal-close-btn:hover {
+  color: var(--text-primary);
+}
+
+[data-theme="light"] .fact-val.alert-val,
+[data-theme="light"] .val-tag.mismatch {
+  color: #dc2626;
+}
+
+[data-theme="light"] .val-tag {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .val-tag.mismatch {
+  background: rgba(239, 68, 68, 0.12);
+}
+
+[data-theme="light"] .agent-modality-badge {
+  background: rgba(15, 23, 42, 0.07);
+  color: var(--text-secondary);
+}
+
+[data-theme="light"] .gauge-track {
+  background: rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="light"] .gauge-indicator {
+  background: #0f172a;
+  border-color: #ffffff;
+}
+
+[data-theme="light"] .dag-node {
+  background: #ffffff;
+  border-color: var(--border-subtle);
+}
+
+[data-theme="light"] .json-box {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: var(--border-subtle);
+}
+
+[data-theme="light"] .pane-left {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border-right-color: var(--border-subtle);
+}
+
+[data-theme="light"] .pane-right {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+[data-theme="light"] .scenario-selector {
+  background: rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="light"] .scenario-btn:hover {
+  color: var(--text-primary);
+  background: rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .scenario-btn.active {
+  color: #fff;
+}
+
+[data-theme="light"] .product-card,
+[data-theme="light"] .evidence-box,
+[data-theme="light"] .agent-card,
+[data-theme="light"] .verifier-card,
+[data-theme="light"] .pairwise-card,
+[data-theme="light"] .divergence-card,
+[data-theme="light"] .explanation-card,
+[data-theme="light"] .dag-container,
+[data-theme="light"] .decision-card,
+[data-theme="light"] .comparison-row,
+[data-theme="light"] .empty-engine-state {
+  background: #ffffff;
+  border-color: var(--border-subtle);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="light"] .form-select,
+[data-theme="light"] .form-textarea {
+  background: #ffffff;
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+[data-theme="light"] .modal-content {
+  background: #ffffff;
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+[data-theme="light"] .modal-backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+[data-theme="light"] .theme-toggle-btn {
+  border: 1px solid var(--border-subtle);
+  background: #ffffff;
+  color: var(--text-primary);
+}
+
+.theme-toggle-btn {
+  border: 1px solid var(--border-subtle);
+}
